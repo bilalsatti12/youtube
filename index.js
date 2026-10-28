@@ -524,13 +524,17 @@ class YouTubeAutomationAgent {
       catch (error) { return res.status(error.status || 500).json({ error: error.message }); }
     };
     this.app.get('/api/intelligence', intelligenceRoute(service => service.summary()));
+    this.app.post('/api/channel-evidence/onboard', protect, intelligenceRoute((service, req) => service.onboardChannel(req.body)));
+    this.app.post('/api/channel-evidence/refresh', protect, intelligenceRoute(service => service.refreshChannelEvidence()));
     this.app.post('/api/references', protect, intelligenceRoute((service, req) => service.addReference(req.body)));
     this.app.patch('/api/references/:id', protect, intelligenceRoute((service, req) => service.updateReference(req.params.id, req.body)));
     this.app.post('/api/references/:id/metadata', protect, intelligenceRoute((service, req) => service.inspectMetadata(req.params.id)));
+    this.app.post('/api/references/:id/feed', protect, intelligenceRoute((service, req) => service.refreshReferenceFeed(req.params.id)));
     this.app.post('/api/references/:id/review', protect, intelligenceRoute((service, req) => service.recordReview(req.params.id, req.body)));
     this.app.post('/api/references/:id/lessons', protect, intelligenceRoute((service, req) => service.saveLesson(req.params.id, req.body)));
     this.app.get('/api/recommendations/:id/review', intelligenceRoute((service, req) => service.reviewRecommendation(req.params.id)));
     this.app.post('/api/recommendations/:id/review', protect, intelligenceRoute((service, req) => service.reviewRecommendation(req.params.id, req.body)));
+    this.app.post('/api/recommendations/:id/planning-preview', protect, intelligenceRoute((service, req) => service.previewRecommendation(req.params.id, true)));
 
     this.app.get('/api/dashboard', async (_req, res) => {
       try {

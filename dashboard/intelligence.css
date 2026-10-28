@@ -1,4 +1,14 @@
 .intelligence-home { margin-bottom: 32px; }
+.channel-evidence-panel { margin-bottom: 24px; }
+.channel-evidence-panel p { font-size: 13px; line-height: 1.7; }
+.channel-inventory { overflow-x: auto; margin-top: 20px; }
+.channel-inventory table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.channel-inventory th, .channel-inventory td { padding: 15px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.channel-inventory td:first-child { min-width: 280px; }
+.channel-inventory a, .channel-evidence-panel a { color: var(--blue); }
+.channel-inventory small { display: block; color: var(--muted); margin-top: 6px; }
+.editorial-pick { font-size: 11px; color: var(--green); line-height: 1.6; }
+.opening-concept { border-left: 3px solid var(--blue); padding: 18px; font-size: 18px; line-height: 1.7; }
 .intelligence-home .section-intro { align-items: center; gap: 22px; }
 .recommendation-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
 .recommendation-card { min-width: 0; padding: 24px; background: linear-gradient(145deg, #151d2b, #0c111a 70%); border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: var(--shadow-panel); }

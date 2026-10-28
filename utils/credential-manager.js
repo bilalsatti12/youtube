@@ -5,6 +5,7 @@ const inquirer = require('inquirer');
 const chalk = require('chalk');
 const { Logger } = require('./logger');
 const { PROVIDERS, GEMINI_MODELS, GEMINI_DEFAULT_MODEL } = require('./ai-text-service');
+const { extractYouTubeJSON, parsePublicYouTubeVideo, parseYouTubeFeed } = require('./youtube-metadata-validator');
 
 // API keys and OAuth tokens are owner-only (0600). writeFile's mode applies only
 // when the file is created, so files written by older versions are tightened too.
@@ -161,6 +162,42 @@ class CredentialManager {
   getYouTubeClient() {
     const auth = this.getYouTubeAuth();
     return google.youtube({ version: 'v3', auth });
+  }
+
+  async readPublicChannelContext({ channelId, videoIds = [] }, readPublic) {
+    if (!/^UC[\w-]{22}$/.test(channelId) || videoIds.some(id => !/^[\w-]{11}$/.test(id))) throw new Error('Invalid public channel/video identity');
+    if (typeof readPublic !== 'function') throw new Error('A bounded public metadata reader is required');
+    // This path never loads credentials, creates OAuth clients, or requests write scopes.
+    const channelUrl = `https://www.youtube.com/channel/${channelId}`;
+    const feedUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`;
+    const [channelResult, feedResult] = await Promise.allSettled([readPublic(channelUrl), readPublic(feedUrl)]);
+    const channelHtml = channelResult.status === 'fulfilled' ? channelResult.value : '';
+    const data = extractYouTubeJSON(channelHtml, 'ytInitialData =') || extractYouTubeJSON(channelHtml, 'ytInitialData=');
+    const metadata = data?.metadata?.channelMetadataRenderer;
+    if (metadata?.externalId !== channelId) throw new Error('Current channel identity could not be verified; earlier evidence retained.');
+    const feed = feedResult.status === 'fulfilled' ? parseYouTubeFeed(feedResult.value, channelId) : [];
+    const ids = [...new Set([...videoIds, ...feed.map(video => video.videoId)])].slice(0, 20);
+    const videos = [];
+    for (let offset = 0; offset < ids.length; offset += 4) {
+      const batch = await Promise.all(ids.slice(offset, offset + 4).map(async videoId => {
+        try {
+          const html = await readPublic(`https://www.youtube.com/watch?v=${videoId}`);
+          return { ...parsePublicYouTubeVideo(html, videoId, channelId), retrievedAt: new Date().toISOString(), listedInPublicFeed: feed.some(item => item.videoId === videoId) };
+        } catch {
+          return { videoId, url: `https://www.youtube.com/watch?v=${videoId}`, identityVerified: false, availability: 'verification_unavailable', publicationStatus: 'unknown', title: null, publishedAt: null, publicViews: null, impressions: null, ctr: null, retention: null, retrievedAt: new Date().toISOString() };
+        }
+      }));
+      videos.push(...batch);
+    }
+    return {
+      channelId, channelUrl, title: metadata.title, description: String(metadata.description || '').slice(0, 8000),
+      identityVerified: true, retrievedAt: new Date().toISOString(), sourceType: 'youtube_public_metadata',
+      videos, feedUrl, feedRetrieved: feedResult.status === 'fulfilled',
+      inventoryCoverage: 'Recent public feed plus creator-provided IDs; complete inventory is not verified.',
+      fullInventoryAvailable: false,
+      officialMeasurements: { available: false, views: null, impressions: null, ctr: null, retention: null,
+        reason: 'No explicitly authorized read-only YouTube Analytics connection. Public video counters are separate from official audience measurements. Setup Mode remains active.' }
+    };
   }
 
   hasYouTubeScope(scope) {

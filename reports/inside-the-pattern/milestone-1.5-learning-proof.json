@@ -1,0 +1,62 @@
+{
+  "verifiedAt": "2026-10-28T11:18:50.534Z",
+  "scenario": "Actual saved public evidence copied to isolated in-memory planning verification",
+  "source": {
+    "url": "https://www.youtube.com/watch?v=SD7XyG2wd1k",
+    "title": "What Did Ancient Humans Do When It Rained All Week?",
+    "publishedAt": "2026-07-03T20:00:16+00:00",
+    "retrievedAt": "2026-10-28T11:06:06.961Z",
+    "inspectionMethod": "public_metadata_text_analysis",
+    "fullVideoReviewed": false
+  },
+  "lesson": {
+    "id": "learning_1793185566992_xgaolug",
+    "observation": "The public title names a concrete weather constraint and a duration rather than an abstract behavioral label.",
+    "creativeHypothesis": "For an original shared-responsibility story, make the shared problem visible in the first action and show a concrete consequence before explaining the mechanism.",
+    "uncertainty": "Metadata-only creative transfer hypothesis. No footage or thumbnail was reviewed, no audience response was measured, and this historical title is not evidence of current demand.",
+    "observer": "assistant",
+    "creatorApproved": false
+  },
+  "recommendation": {
+    "id": "idea_a95077d8089af127a9616b40",
+    "title": "The Spill Everyone Stepped Around",
+    "topic": "diffusion of responsibility and the bystander effect",
+    "status": "PROVISIONAL",
+    "reasons": [
+      "Different mechanism from the current published/historical subject catalog.",
+      "1 relevant recent observation(s); their uncertainty is retained.",
+      "A saved lesson changes a concrete opening action and consequence."
+    ]
+  },
+  "before": {
+    "openingAction": "Nora considers whether somebody has reported the leak.",
+    "immediateConsequence": "An unopened parcel gets soaked while responsibility remains unnamed.",
+    "hook": "Everyone had noticed the leak. Nobody thought it was their turn.",
+    "visualBeat": "Nora hesitates beside a leak in the lobby",
+    "payoff": "A named request and a concrete next step finally replace the silent assumption."
+  },
+  "after": {
+    "openingAction": "Nora slides a red mug under the lobby ceiling drip, then steps around it to leave.",
+    "openingHook": "By the third person who stepped around the red mug, the parcel beneath it was already soaked.",
+    "immediateConsequence": "The mug overflows onto an unopened parcel while three neighbors take the same detour.",
+    "firstVisualBeat": "Close on a ceiling drip hitting a red mug; cut to three pairs of shoes detouring around the growing puddle."
+  },
+  "savedPlanningContextVerified": true,
+  "actualConsumer": "ScriptWriterAgent.prepareScriptRequest (also called by generateScript)",
+  "consumerSourceTrace": [
+    {
+      "lessonId": "learning_1793185566992_xgaolug",
+      "sourceUrl": "https://www.youtube.com/watch?v=SD7XyG2wd1k",
+      "inspectionMethod": "public_metadata_text_analysis",
+      "rationale": "An adjacent reference title makes a persistent physical constraint concrete. Transfer that metadata-level idea into an original visible opening action and consequence, without claiming the reference footage or performance was reviewed."
+    }
+  ],
+  "modelUsed": false,
+  "modelResponse": null,
+  "fixtureResponseUsed": false,
+  "isolatedReviewIsHumanApproval": false,
+  "canonicalProjectsCreated": 0,
+  "scriptsCreated": 0,
+  "productionAuthorized": false,
+  "openingConceptForCreatorReview": "Nora slides a red mug under the lobby ceiling drip, then steps around it to leave. The mug overflows onto an unopened parcel while three neighbors take the same detour."
+}

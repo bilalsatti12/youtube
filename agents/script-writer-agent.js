@@ -2,6 +2,25 @@ const { Logger } = require('../utils/logger');
 const { AITextService } = require('../utils/ai-text-service');
 
 class ScriptWriterAgent {
+  static prepareScriptRequest(strategy, { preview = false } = {}) {
+    const context = strategy.creativeContext || {};
+    const candidate = context.creatorReviewedCandidate;
+    const decision = context.storyDecision || candidate?.storyDecision;
+    const usable = candidate && decision && !context.requiresReReview && (preview || candidate.creatorReview);
+    return {
+      topic: strategy.topic, language: context.language || 'English', profileRevision: context.profileRevision || null,
+      previewOnly: preview, productionAuthorized: false,
+      storyPlan: usable ? {
+        openingAction: decision.openingAction, openingHook: decision.hook, immediateConsequence: decision.immediateConsequence,
+        characterConflict: candidate.conflict, payoff: decision.payoff,
+        visualBeats: [decision.visualBeat, ...candidate.scenes.slice(1)], beforeLearning: decision.before
+      } : null,
+      sourceTrace: usable ? decision.appliedLessons : [],
+      missingEvidence: candidate?.uncertainty || [],
+      policy: 'A structured planning request, not a generated script, production approval or measured audience finding.'
+    };
+  }
+
   constructor(db, credentials) {
     this.db = db;
     this.credentials = credentials;
@@ -48,6 +67,7 @@ class ScriptWriterAgent {
   async generateScript(strategy) {
     try {
       this.logger.info(`Generating script for: ${strategy.topic}`);
+      strategy.scriptRequestContext = ScriptWriterAgent.prepareScriptRequest(strategy);
       
       const template = this.templates[strategy.contentType.toLowerCase()] || this.templates.explainer;
       const aiScript = await this.generateScriptWithAI(strategy, template);
@@ -60,7 +80,9 @@ class ScriptWriterAgent {
       
       this.logger.info('Using template script generation');
       // Generate script components
-      const hook = await this.generateHook(strategy);
+      const hook = strategy.scriptRequestContext.storyPlan
+        ? { text: strategy.scriptRequestContext.storyPlan.openingHook, type: 'reviewed_story_opening' }
+        : await this.generateHook(strategy);
       const introduction = await this.generateIntroduction(strategy);
       const mainContent = await this.generateMainContent(strategy, template);
       const conclusion = await this.generateConclusion(strategy);
@@ -148,6 +170,7 @@ Preferred call to action: ${strategy.callToAction || 'invite the viewer to subsc
 Keywords: ${(strategy.keywords || []).join(', ')}
 Research sources: ${JSON.stringify(strategy.researchSources || [])}
 Channel-specific planning context: ${JSON.stringify(strategy.creativeContext || {})}
+Structured script request (use its concrete first action, consequence and scene order when available): ${JSON.stringify(strategy.scriptRequestContext || ScriptWriterAgent.prepareScriptRequest(strategy))}
 Use the creator-reviewed story premise and relevant saved creative observations as planning hypotheses. Keep them distinct from factual research and measured audience results. Preserve source references and uncertainty. Do not copy a reference creator's script or artwork.
 Maintain approximately 80-90% illustrated story scenes (visualType: "story_scene") and 10-20% clean supporting diagrams (visualType: "supporting_diagram") only where useful. Never use generic YouTube greetings ("Hey everyone, welcome back to the channel"), fake personal credibility statements ("After working with hundreds of people"), or spoken "Section N" headings. Avoid fabricated statistics, unsupported claims, and fake urgency. List every externally verifiable factual claim in claims. Use only exact URLs from Research sources; use an empty sourceUrls array when the supplied sources do not support a claim.`;
 

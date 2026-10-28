@@ -73,6 +73,10 @@ function assertValidYouTubeMetadata(metadata = {}) {
 }
 
 module.exports = {
+  extractYouTubeJSON,
+  publicYouTubeCount,
+  parsePublicYouTubeVideo,
+  parseYouTubeFeed,
   MAX_TITLE_LENGTH,
   MAX_DESCRIPTION_LENGTH,
   MAX_TAGS_LENGTH,
@@ -81,3 +85,63 @@ module.exports = {
   validateYouTubeMetadata,
   assertValidYouTubeMetadata
 };
+// Public page/feed parsing is read-only. Never execute embedded page JavaScript.
+function extractYouTubeJSON(html, marker) {
+  const at = html.indexOf(marker);
+  if (at < 0) return null;
+  const start = html.indexOf('{', at + marker.length);
+  if (start < 0) return null;
+  let depth = 0, quoted = false, escaped = false;
+  for (let i = start; i < html.length; i++) {
+    const character = html[i];
+    if (quoted) {
+      if (escaped) escaped = false;
+      else if (character === '\\') escaped = true;
+      else if (character === '"') quoted = false;
+    } else if (character === '"') quoted = true;
+    else if (character === '{') depth++;
+    else if (character === '}' && --depth === 0) {
+      try { return JSON.parse(html.slice(start, i + 1)); } catch { return null; }
+    }
+  }
+  return null;
+}
+
+function publicYouTubeCount(value) {
+  if (value === null || value === undefined || !/^\d+$/.test(String(value))) return null;
+  const number = Number(value);
+  return Number.isSafeInteger(number) ? number : null;
+}
+
+function parsePublicYouTubeVideo(html, expectedId, expectedChannelId = null) {
+  const player = extractYouTubeJSON(html, 'ytInitialPlayerResponse =') || extractYouTubeJSON(html, 'ytInitialPlayerResponse=');
+  const details = player?.videoDetails;
+  const publication = player?.microformat?.playerMicroformatRenderer;
+  const matched = details?.videoId === expectedId && (!expectedChannelId || details.channelId === expectedChannelId);
+  const accessible = matched && player?.playabilityStatus?.status === 'OK';
+  return {
+    videoId: expectedId, url: `https://www.youtube.com/watch?v=${expectedId}`,
+    title: matched ? details.title : null, channelId: matched ? details.channelId : null,
+    description: matched ? String(details.shortDescription || '').slice(0, 8000) : null,
+    identityVerified: Boolean(matched), availability: accessible ? 'publicly_accessible' : 'unverified_or_unavailable',
+    publicationStatus: accessible && publication?.isUnlisted === false && publication.publishDate ? 'public_published' : accessible && publication?.isUnlisted === true ? 'unlisted' : 'unknown',
+    publishedAt: matched && publication?.publishDate ? publication.publishDate : null,
+    publicViews: accessible ? publicYouTubeCount(details.viewCount) : null,
+    measurementSource: 'youtube_public_page_counter', impressions: null, ctr: null, retention: null,
+    sourceType: 'first_party_public_metadata', inspectionMethod: 'public_page_metadata_only',
+    missing: ['Official impressions, CTR and retention require an explicitly authorized read-only Analytics connection.']
+  };
+}
+
+function parseYouTubeFeed(xml, channelId) {
+  const decode = value => value.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  const actualId = xml.match(/<yt:channelId>([^<]+)<\/yt:channelId>/)?.[1];
+  if (actualId !== channelId && `UC${actualId}` !== channelId) throw new Error('Public feed channel identity did not match the requested channel.');
+  if ([...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].some(match => match[1].match(/<yt:channelId>([^<]+)/)?.[1] !== channelId)) throw new Error('A public feed entry belongs to another channel.');
+  return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].slice(0, 15).map(match => ({
+    videoId: match[1].match(/<yt:videoId>([\w-]{11})<\/yt:videoId>/)?.[1],
+    title: decode(match[1].match(/<title>([\s\S]*?)<\/title>/)?.[1] || ''),
+    publishedAt: match[1].match(/<published>([^<]+)<\/published>/)?.[1] || null,
+    sourceType: 'public_channel_feed', inspectionMethod: 'feed_metadata_only'
+  })).filter(item => item.videoId);
+}

@@ -184,6 +184,10 @@ function decryptPayload(encryptedBuffer, meta, passphrase) {
 }
 
 async function createStudioBackup(options = {}) {
+  const passphrase = options.passphrase || process.env.STUDIO_BACKUP_PASSPHRASE || process.env.BACKUP_PASSPHRASE;
+  if (typeof passphrase !== 'string' || passphrase.length < 20) {
+    throw new Error('A creator-provided backup passphrase of at least 20 characters is required. No snapshot was created.');
+  }
   const backupRoot = path.resolve(options.destDir || DEFAULT_BACKUP_ROOT);
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
   const snapshotId = `snapshot-${timestamp}`;
@@ -236,9 +240,6 @@ async function createStudioBackup(options = {}) {
   }
 
   // 3. Prepare AES-256-GCM encrypted off-device bundle
-  const passphrase = options.passphrase
-    || process.env.STUDIO_BACKUP_PASSPHRASE
-    || 'inside-the-pattern-local-recovery-key-v1';
   const bundlePayload = JSON.stringify({
     snapshotId,
     createdAt: new Date().toISOString(),
@@ -326,12 +327,11 @@ async function resolveSnapshotDir(explicitSnapshotDir, backupRoot = DEFAULT_BACK
 }
 
 async function verifyStudioBackup(options = {}) {
+  const passphrase = options.passphrase || process.env.STUDIO_BACKUP_PASSPHRASE || process.env.BACKUP_PASSPHRASE;
+  if (typeof passphrase !== 'string' || !passphrase) throw new Error('Provide the passphrase for this archive explicitly. No fixed recovery passphrase is assumed.');
   const snapshotDir = await resolveSnapshotDir(options.snapshotDir, options.destDir || DEFAULT_BACKUP_ROOT);
   const manifestPath = path.join(snapshotDir, 'manifest.json');
   const manifest = JSON.parse(await fsp.readFile(manifestPath, 'utf8'));
-  const passphrase = options.passphrase
-    || process.env.STUDIO_BACKUP_PASSPHRASE
-    || 'inside-the-pattern-local-recovery-key-v1';
 
   const tempRestoreDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'itp-restore-verify-'));
   try {

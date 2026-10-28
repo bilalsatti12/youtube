@@ -1,5 +1,7 @@
 # Inside the Pattern — milestone 1
 
+Historical milestone report. The creator subsequently deferred off-device backup setup and established the source-only Git workflow in `AGENTS.md` / `CONTRIBUTING.md`. See `inside-the-pattern-milestone-1.5.md` for current channel evidence, recommendations and backup policy.
+
 Delivered on 28 October 2026. This continues the existing v2.11.0 Express/SQLite application.
 No framework, editor, production database, or paid provider was added.
 
