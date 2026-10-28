@@ -25,6 +25,9 @@ function composeFlowPrompt(flow = {}, label = 'Scene', scriptText = '') {
       flow.action ? `Diagram focus: ${flow.action}.` : `Diagram focus: visual breakdown of ${scriptText || label}.`,
       flow.propsContinuity ? `Elements & continuity: ${flow.propsContinuity}.` : '',
       flow.cameraFraming ? `Framing: ${flow.cameraFraming}.` : 'Framing: flat orthographic 16:9 composition.',
+      flow.evidenceTier ? `Evidence boundary: ${flow.evidenceTier}. ${flow.reconstructionNote || ''}` : '',
+      flow.lighting ? `Lighting: ${flow.lighting}.` : '',
+      flow.negativeConstraints || '',
       'Clean full-frame illustration, no giant title overlays, no watermarks, no cluttered UI.'
     ].filter(Boolean).join(' ');
   }
@@ -39,6 +42,9 @@ function composeFlowPrompt(flow = {}, label = 'Scene', scriptText = '') {
     flow.emotion ? `Emotion: ${flow.emotion}.` : 'Emotion: quiet psychological tension and recognition.',
     flow.propsContinuity ? `Props & continuity: ${flow.propsContinuity}.` : 'Props & continuity: maintain physical object placement and lighting continuity with adjacent beats.',
     flow.cameraFraming ? `Camera framing: ${flow.cameraFraming}.` : 'Camera framing: cinematic 16:9 medium shot with clear subject focus.',
+    flow.characterMasterId ? `REQUIRED IMAGE REFERENCES: attach the approved locked FRONT, THREE-QUARTER and relevant expression images for Character Master ${flow.characterMasterId} in Google Flow. Text alone is insufficient. Preserve that exact identity.` : '',
+    flow.lighting ? `Lighting: ${flow.lighting}.` : '',
+    flow.negativeConstraints || '',
     'Clean full-frame artwork, no giant text overlays, no dark scrim, no watermarks.'
   ].filter(Boolean).join(' ');
 }
@@ -396,7 +402,8 @@ class SceneRepairService {
     const provenanceSourceIds = input.provenanceSourceIds === undefined
       ? scene.provenanceSourceIds
       : [...new Set(this.array(input.provenanceSourceIds).filter(id => verifiedSourceIds.has(id)))];
-    const scriptText = input.scriptText === undefined ? scene.scriptText : this.text(input.scriptText, 10000, 'Scene narration');
+    const strictProof = Boolean(bundle.assets?.visualProof);
+    const scriptText = input.scriptText === undefined ? scene.scriptText : strictProof && !String(input.scriptText).trim() ? '' : this.text(input.scriptText, 10000, 'Scene narration');
     const label = input.label === undefined ? scene.label : this.text(input.label, 120, 'Scene label');
     const duration = input.duration === undefined ? scene.duration : Number(input.duration);
     if (!Number.isFinite(duration) || duration < 2 || duration > 600) throw this.error('Scene duration must be between 2 and 600 seconds', 400);
@@ -419,13 +426,13 @@ class SceneRepairService {
     };
     const recomposedFlowPrompt = composeFlowPrompt(nextFlow, label, scriptText);
     nextFlow.flowPrompt = input.flowPrompt !== undefined
-      ? String(input.flowPrompt).slice(0, 2000)
+      ? String(input.flowPrompt).slice(0, strictProof ? 6000 : 2000)
       : flowFieldsChanged
         ? recomposedFlowPrompt
         : (existingFlow.flowPrompt || scene.prompt || recomposedFlowPrompt);
 
     const promptInput = input.prompt !== undefined
-      ? this.text(input.prompt, 2000, 'Scene prompt')
+      ? this.text(input.prompt, strictProof ? 6000 : 2000, 'Scene prompt')
       : (input.flowPrompt !== undefined || flowFieldsChanged)
         ? nextFlow.flowPrompt
         : scene.prompt;
@@ -433,6 +440,7 @@ class SceneRepairService {
     const scriptChanged = scriptText !== scene.scriptText;
     const promptChanged = promptInput !== scene.prompt;
     const durationChanged = duration !== scene.duration;
+    if (strictProof) await this.proofService().validateSceneEdit(bundle, scene, nextFlow, input, scriptChanged || promptChanged || durationChanged || flowFieldsChanged);
     const next = await this.db.updateProductionScene(productionId, sceneId, {
       label, scriptText, prompt: promptInput, duration, provenanceSourceIds,
       flowMetadata: nextFlow,
@@ -703,6 +711,7 @@ class SceneRepairService {
     if (scene.locked) throw this.error('Unlock this scene before replacing its asset', 409);
     if (file.rightsConfirmed !== true) throw this.error('Confirm that you have rights to the replacement asset', 400, 'RIGHTS_CONFIRMATION_REQUIRED');
     if (!Buffer.isBuffer(file.buffer) || !file.buffer.length) throw this.error('Replacement asset is empty', 400);
+    const proofEvidence = bundle.assets?.visualProof ? await this.proofService().sceneImportEvidence(bundle, scene, file) : null;
 
     const contentType = String(file.contentType || '').toLowerCase();
     const assetType = contentType.startsWith('image/') ? 'image' : contentType.startsWith('video/') ? 'video' : null;
@@ -734,7 +743,8 @@ class SceneRepairService {
       estimatedCost: {}, actualCost: { billed: false },
       flowMetadata: {
         ...(scene.flowMetadata || {}),
-        sceneApproved: file.sceneApproved !== undefined ? Boolean(file.sceneApproved) : true,
+        sceneApproved: proofEvidence ? false : file.sceneApproved !== undefined ? Boolean(file.sceneApproved) : true,
+        ...(proofEvidence || {}),
         uploadedFilename: file.filename || path.basename(outputPath),
         uploadedAt: new Date().toISOString()
       }
@@ -760,6 +770,7 @@ class SceneRepairService {
     const scenes = await this.db.listProductionScenes(productionId);
     if (!scenes.length) throw this.error('No scene manifest is available', 409);
     const missing = [];
+    if (bundle.assets?.visualProof) missing.push(...await this.proofService().blockers(bundle));
     const fullNarrationReady = await this.videoGenerator.isUsableAudioFile(bundle.assets?.audio?.path);
     const currentSceneAudio = [];
     for (const scene of scenes) {
@@ -786,7 +797,7 @@ class SceneRepairService {
     await fs.mkdir(path.dirname(finalPath), { recursive: true });
     await fs.mkdir(path.dirname(captionsPath), { recursive: true });
     await this.videoGenerator.renderMediaTimeline(scenes.map(scene => ({
-      type: scene.assetType, path: scene.assetPath, duration: scene.duration
+      type: scene.assetType, path: scene.assetPath, duration: scene.duration, motion: scene.flowMetadata?.motion || 'none'
     })), visualPath);
 
     const audioPath = await this.rebuildNarration(productionId, scenes, bundle.assets?.audio?.path, timestamp);
@@ -799,6 +810,7 @@ class SceneRepairService {
     const containsSyntheticMedia = scenes.some(scene => scene.containsSyntheticMedia);
     const assets = {
       ...bundle.assets,
+      ...(bundle.assets?.visualProof ? { visualProof: { ...bundle.assets.visualProof, outputQC: null } } : {}),
       audio: {
         ...(bundle.assets?.audio || {}), path: audioPath, simulated: false,
         status: allIntentionalSilence ? 'intentional_silence' : 'ready',
@@ -822,10 +834,14 @@ class SceneRepairService {
     };
     const timeline = { ...bundle.timeline, sceneRepairAt: new Date().toISOString(), captionsGenerated: new Date().toISOString(), readyForUpload: new Date().toISOString() };
     await this.db.updateProductionData({
-      id: productionId, status: 'ready', assets, timeline,
+      id: productionId, status: bundle.assets?.visualProof ? 'needs_review' : 'ready', assets, timeline,
       scheduledPublishTime: bundle.scheduled_publish_time, priority: bundle.priority
     });
     for (const scene of scenes) await this.db.updateProductionScene(productionId, scene.id, { status: 'ready' });
+    if (bundle.assets?.visualProof) {
+      try { await this.proofService().outputQC(productionId, finalPath); }
+      catch (error) { await this.db.updateProductionStatus(productionId, 'needs_attention'); throw error; }
+    }
     if (containsSyntheticMedia && bundle.provenance && !bundle.provenance.containsSyntheticMedia) {
       await this.db.saveContentProvenance(productionId, { ...bundle.provenance, containsSyntheticMedia: true, reviewedAt: null });
     }
@@ -855,6 +871,14 @@ class SceneRepairService {
     args.push('-filter_complex', filters.join(';'), '-map', '[aout]', '-c:a', 'aac', outputPath);
     await runFFmpeg(args);
     return outputPath;
+  }
+
+  proofService() {
+    if (!this.visualProduction) {
+      const { VisualProductionService } = require('./visual-production-service');
+      this.visualProduction = new VisualProductionService(this.db, this);
+    }
+    return this.visualProduction;
   }
 
   buildSRT(scenes) {

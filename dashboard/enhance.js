@@ -13,7 +13,7 @@
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const MINI_LABELS = {
-    overview: 'Home', references: 'Research', operator: 'Operator', pipeline: 'Pipeline',
+    overview: 'Home', references: 'Research', visuals: 'Visuals', operator: 'Operator', pipeline: 'Pipeline',
     calendar: 'Calendar', analytics: 'Stats', readiness: 'Checks', settings: 'Setup'
   };
   function ensureMiniLabels() {
@@ -33,6 +33,7 @@
   const VIEW_META = {
     overview: ['CHANNEL HOME', 'Find the next story.', 'Home'],
     references: ['CHANNEL INTELLIGENCE', 'Learn from the pattern.', 'Competitor desk'],
+    visuals: ['VISUAL PRODUCTION', 'Make the story visible.', 'Visual studio'],
     operator: ['AUTONOMOUS OPERATOR', 'Give YouTube Automation Agent the strategy.', 'Operator'],
     pipeline: ['CONTENT OPERATIONS', 'From idea to published.', 'Pipeline'],
     calendar: ['EDITORIAL PLANNING', 'Plan before you generate.', 'Calendar'],

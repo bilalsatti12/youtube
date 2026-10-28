@@ -493,9 +493,16 @@ class AIVideoGenerator {
       // -stream_loop keeps FFmpeg decoding long after trim has what it needs.
       else args.push('-stream_loop', '-1', '-t', duration, '-i', segment.path);
     }
-    const filters = segments.map((segment, index) =>
-      `[${index}:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black,fps=30,format=yuv420p,trim=duration=${Number(segment.duration).toFixed(2)},setpts=PTS-STARTPTS[v${index}]`
-    );
+    const filters = segments.map((segment, index) => {
+      const frames = Math.max(2, Math.round(Number(segment.duration) * 30));
+      const motion = segment.type === 'image' && ['slow_push_in','slow_pull_out'].includes(segment.motion);
+      // Bound camera movement to 3%; no text, scrim or invented intermediate art.
+      const zoom = segment.motion === 'slow_pull_out' ? `1.03-0.03*on/${frames-1}` : `1+0.03*on/${frames-1}`;
+      const imageFilter = motion
+        ? `scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160,zoompan=z='${zoom}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1920x1080:fps=30`
+        : 'scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black,fps=30';
+      return `[${index}:v]${imageFilter},format=yuv420p,trim=duration=${Number(segment.duration).toFixed(2)},setpts=PTS-STARTPTS[v${index}]`;
+    });
     filters.push(`${segments.map((_, index) => `[v${index}]`).join('')}concat=n=${segments.length}:v=1:a=0[vout]`);
     args.push('-filter_complex', filters.join(';'), '-map', '[vout]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', outputPath);
     await runFFmpeg(args);

@@ -135,6 +135,15 @@ class OperatorService {
           : `${unlicensedUploads.length} uploaded scene asset${unlicensedUploads.length === 1 ? '' : 's'} lack rights confirmation`));
     }
 
+    if (production.assets?.visualProof) {
+      const { VisualProductionService } = require('./visual-production-service');
+      const proofService = new VisualProductionService(this.db);
+      const blockers = await proofService.blockers(production);
+      const qc = production.assets.visualProof.outputQC;
+      const renderIntact = qc && await proofService.intact({ path: finalVideo?.path, sha256: qc.renderSha256 });
+      checks.push(this.check('visual_proof_review', blockers.length === 0 && qc?.manualReview && !qc.technicalOnly && !qc.clippingRisk && renderIntact,
+        blockers.length ? blockers.join('; ') : qc?.manualReview ? 'Actual render watched/listened and decoded timeline frames reviewed' : 'Actual render and manual output quality review required'));
+    }
     const blockingFailures = checks.filter(check => check.blocking && !check.passed);
     return {
       passed: blockingFailures.length === 0,

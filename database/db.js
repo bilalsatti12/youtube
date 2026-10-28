@@ -674,6 +674,11 @@ class Database {
       UNIQUE(channel_id, canonical_url)
     )`);
     await this.executeQuery('CREATE UNIQUE INDEX IF NOT EXISTS content_idea_recommendation_key ON content_ideas(recommendation_key)');
+    await this.executeQuery(`CREATE TABLE IF NOT EXISTS character_masters (
+      id TEXT PRIMARY KEY, revision INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'proposed',
+      spec TEXT NOT NULL, assets TEXT NOT NULL DEFAULT '{}', approval TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    )`);
 
     // Insert default settings
     await this.insertDefaultSettings();
