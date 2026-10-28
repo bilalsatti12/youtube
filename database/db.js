@@ -679,6 +679,16 @@ class Database {
       spec TEXT NOT NULL, assets TEXT NOT NULL DEFAULT '{}', approval TEXT NOT NULL DEFAULT '{}',
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL
     )`);
+    await this.executeQuery(`CREATE TABLE IF NOT EXISTS flowpilot_jobs (
+      id TEXT PRIMARY KEY, production_id TEXT NOT NULL, scene_id TEXT NOT NULL,
+      state TEXT NOT NULL, scene_revision INTEGER NOT NULL, prompt_hash TEXT NOT NULL,
+      contract_hash TEXT NOT NULL, pair_id TEXT, contract TEXT NOT NULL,
+      reference_files TEXT NOT NULL DEFAULT '[]', extension_job_id TEXT,
+      receipt TEXT NOT NULL DEFAULT '{}', result TEXT NOT NULL DEFAULT '{}',
+      last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      FOREIGN KEY(production_id) REFERENCES productions(id)
+    )`);
+    await this.executeQuery('CREATE UNIQUE INDEX IF NOT EXISTS flowpilot_one_active_job ON flowpilot_jobs ((1)) WHERE state IN (\'queued\',\'received\',\'running\',\'completed\',\'needs_review\',\'importing\')');
 
     // Insert default settings
     await this.insertDefaultSettings();
@@ -1210,7 +1220,8 @@ class Database {
         ? { ...(current.flowMetadata || {}), ...(changes.flowMetadata || {}) }
         : (current.flowMetadata || {})
     };
-    await this.executeQuery(
+    const guarded = changes.expectedRevision !== undefined;
+    const updateResult = await this.executeQuery(
       `UPDATE production_scenes SET
         position = ?, label = ?, script_text = ?, prompt = ?, duration = ?,
         asset_type = ?, asset_origin = ?, asset_path = ?, audio_path = ?,
@@ -1220,7 +1231,7 @@ class Database {
         locked = ?, rights_confirmed = ?, provenance_source_ids = ?,
         contains_synthetic_media = ?, estimated_cost = ?, actual_cost = ?,
         flow_metadata = ?, updated_at = datetime('now')
-       WHERE production_id = ? AND id = ?`,
+       WHERE production_id = ? AND id = ?${guarded ? " AND revision = ? AND locked = 0 AND flow_metadata = ? AND NOT EXISTS (SELECT 1 FROM content_reviews WHERE production_id = ? AND status = 'approved') AND NOT EXISTS (SELECT 1 FROM publish_schedule WHERE production_id = ?)" : ''}`,
       [
         next.position, next.label, next.scriptText || '', next.prompt || '', next.duration,
         next.assetType || 'missing', next.assetOrigin || 'generated', next.assetPath || null,
@@ -1232,9 +1243,11 @@ class Database {
         JSON.stringify(next.provenanceSourceIds || []), next.containsSyntheticMedia ? 1 : 0,
         JSON.stringify(next.estimatedCost || {}), JSON.stringify(next.actualCost || {}),
         JSON.stringify(next.flowMetadata || {}),
-        productionId, sceneId
+        productionId, sceneId,
+        ...(guarded ? [changes.expectedRevision, changes.expectedFlowMetadata, productionId, productionId] : [])
       ]
     );
+    if (guarded && updateResult.changes !== 1) throw Object.assign(new Error('Scene changed, became approved/locked or was scheduled during import; previous artwork preserved'), { status: 409 });
     return this.getProductionScene(productionId, sceneId);
   }
 

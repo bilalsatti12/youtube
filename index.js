@@ -398,7 +398,7 @@ class YouTubeAutomationAgent {
   setupAPI() {
     this.app.use(express.json({ limit: '1mb' }));
     this.app.use((req, res, next) => {
-      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('origin')) {
+      if (!req.path.startsWith('/api/flowpilot/bridge/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('origin')) {
         try {
           if (new URL(req.get('origin')).host !== req.get('host')) return res.status(403).json({ error: 'Cross-origin writes are disabled' });
         } catch { return res.status(403).json({ error: 'Invalid origin' }); }
@@ -522,6 +522,7 @@ class YouTubeAutomationAgent {
   setupOperatorAPI() {
     const protect = this.requireAPIKey();
     if (this.scenes) require('./utils/visual-production-api').registerVisualProductionAPI(this, protect);
+    if (this.scenes) require('./utils/flowpilot-api').registerFlowPilotAPI(this, protect);
     const intelligenceRoute = handler => async (req, res) => {
       try { return res.json({ success: true, result: await handler(await this.getChannelIntelligence(), req) }); }
       catch (error) { return res.status(error.status || 500).json({ error: error.message }); }

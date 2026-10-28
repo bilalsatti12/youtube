@@ -980,5 +980,7 @@ body.scrolled .topbar { border-color: rgba(151, 167, 195, .32); }
 .decoded-proof-frames img{width:100%;height:auto}.decoded-proof-frames figure{margin:0}
 .visual-proof-extras details{margin:16px 0}.visual-proof-extras p,.proof-scene-qc p{line-height:1.6}
 .proof-scene-qc{padding:16px;border:1px solid var(--border);border-radius:12px;margin:16px 0}
+.flowpilot-panel,.flowpilot-scene{padding:14px 16px;border:1px solid var(--border);border-radius:10px;margin:14px 0;background:var(--surface-inset)}
+.flowpilot-panel p,.flowpilot-scene p{line-height:1.6}.flowpilot-scene .confirmation-label{display:flex;gap:10px;align-items:flex-start}.flowpilot-scene input[type="checkbox"]{width:auto;flex:0 0 auto}
 #visual-production-workspace label:has(>input[type="checkbox"]),.visual-proof-extras label:has(>input[type="checkbox"]),.proof-scene-qc label:has(>input[type="checkbox"]){display:flex;align-items:flex-start;gap:10px;margin:10px 0}
 #visual-production-workspace input[type="checkbox"],.visual-proof-extras input[type="checkbox"],.proof-scene-qc input[type="checkbox"]{width:auto;flex:0 0 auto}
