@@ -11,7 +11,7 @@ async function visualProductionDesktop() {
   page.on('pageerror',error=>errors.push(error.message));
   try {
     await page.goto(base+'/#visuals');await page.waitForSelector('[data-master]');
-    assert.equal(await page.locator('.master-reference-grid details').count(),9);assert.match(await page.locator('#visual-production-workspace').textContent(),/proposed|artwork required/);assert.equal(await page.locator('.master-preview').count(),0);
+    assert.equal(await page.locator('.master-reference-grid details').count(),before.masters.length*9);assert.match(await page.locator('#visual-production-workspace').textContent(),/proposed|artwork required/);assert.equal(await page.locator('.master-preview').count(),before.masters.reduce((sum,master)=>sum+Object.keys(master.assets).length,0));
     await page.locator('.master-reference-grid summary').first().click();await page.locator('[data-copy-visual]').first().click();assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/CHARACTER PROPOSAL|front proposal/);
     await page.screenshot({path:path.join(directory,'character-master.png'),fullPage:true});checks.push('Nine usable reference prompts, front-first import, personal approval and locked-reference instructions; no invented character artwork.');
     await page.locator(`#visual-production-workspace [data-open-content="${proof.id}"]`).click();await page.waitForSelector('[data-proof-id]');
@@ -27,7 +27,7 @@ async function visualProductionDesktop() {
     const intelligence=(await(await fetch(base+'/api/intelligence')).json()).result,ink=intelligence.references.find(ref=>ref.metadata.primaryCreativeBenchmark);
     await page.locator(`[data-open-reference="${ink.id}"]`).last().click();await page.waitForSelector('#reference-dialog .research-catalog');await page.locator(`#reference-dialog .research-catalog [data-research-video="${ink.id}|49_Ph2q6uIM"]`).click();await page.waitForSelector('[data-creator-video-review]');assert.equal(await page.locator('[name="fullWatch"]').count(),1);assert.equal(await page.locator('[name="audioHeard"]').count(),1);assert.equal(await page.locator('[name="fullWatch"]').isChecked(),false);assert.equal(await page.locator('[name="audioHeard"]').isChecked(),false);checks.push('Normal-playback creator review exposes explicit full-watch/audio attestation and timestamp/delivery/transition notes without changing saved coverage.');
     assert.deepEqual(errors,[]);assert.deepEqual(await snapshot(),before);checks.push('No browser errors or changes to proof, master, source observations or approvals during acceptance.');
-    const result={verifiedAt:new Date().toISOString(),checksPassed:checks.length,checks,browserErrors:errors,canonicalArt:0,canonicalMP4:false,creatorApprovalsAdded:0};await fs.writeFile(path.join(directory,'acceptance.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));return result;
+    const result={verifiedAt:new Date().toISOString(),checksPassed:checks.length,checks,browserErrors:errors,existingCharacterReferences:before.masters.reduce((sum,master)=>sum+Object.keys(master.assets).length,0),canonicalAssetsImportedThisCheck:0,canonicalMP4CreatedThisCheck:false,creatorApprovalsAdded:0};await fs.writeFile(path.join(directory,'acceptance.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));return result;
   } finally {await browser.close();}
 }
 if(require.main===module) visualProductionDesktop().catch(error=>{console.error(error);process.exitCode=1;});

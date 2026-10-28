@@ -26,6 +26,7 @@ function registerFlowPilotAPI(studio,protect) {
   });
   studio.app.get(root+'/local/status',protect,route(()=>service.status()));
   studio.app.post(root+'/local/pairing-code',protect,route(()=>service.pairingCode()));
+  studio.app.get(root+'/local/productions/:productionId/scenes/:sceneId/readiness',protect,route(req=>service.readiness(req.params.productionId,req.params.sceneId)));
   studio.app.post(root+'/local/productions/:productionId/scenes/:sceneId/prepare',protect,route(req=>service.prepare(req.params.productionId,req.params.sceneId,req.body)));
   studio.app.post(root+'/local/jobs/:id/authorize',protect,route(req=>service.authorize(req.params.id,req.body)));
   studio.app.post(root+'/local/jobs/:id/cancel',protect,route(req=>service.cancel(req.params.id,req.body)));

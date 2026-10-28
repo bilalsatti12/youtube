@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs/promises');
 const path = require('path');
 const sharp = require('sharp');
+const { MASTER_SLOTS } = require('./visual-proof-plan');
 
 const EXTENSION_VERSION = '1.3.1';
 const ADAPTER_VERSION = 1;
@@ -53,6 +54,63 @@ class FlowPilotService {
       capabilities:CAPABILITIES,jobs:rows.map(row=>this.publicJob(this.parse(row))),manualResultSelection:true,
       limitation:'FlowPilot downloads through Chrome. Select that job’s downloaded image in its panel to transfer bytes; Studio never reads arbitrary local paths or Google sessions.'};
   }
+  referencePlan(bundle,scene) {
+    const flow=scene.flowMetadata||{},masterId=flow.characterMasterId||bundle.assets?.visualProof?.characterMasterId;
+    const expression={physical_action:'effort',emotional_reaction:'uncertainty',prop_closeup:'curiosity',consequence:'pointing',payoff:'relief',establishing:'curiosity'}[flow.requirement]||'curiosity';
+    const slots=flow.visualType!=='supporting_diagram'&&(bundle.assets?.visualProof||masterId)?['front','three_quarter',expression]:[];
+    const fields={sceneLabel:scene.label,...Object.fromEntries(['characterRef','setting','action','emotion','propsContinuity','cameraFraming','lighting','evidenceTier','reconstructionNote','negativeConstraints','requirement'].map(key=>[key,String(flow[key]||'')]))};
+    return {masterId:masterId||null,slots,fields};
+  }
+  async readiness(productionId,sceneId) {
+    // Read the saved bundle directly: getEditableBundle may create a missing scene manifest.
+    // This GET must never create a manifest, job, pairing challenge or credit authorization.
+    const bundle=await this.db.getProductionBundle(productionId);
+    if(!bundle)error('Content not found',404);
+    const scene=bundle.scenes?.find(item=>item.id===sceneId);
+    if(!scene)error('Saved scene not found; create its scene plan before checking readiness',404);
+    const {masterId,slots,fields}=this.referencePlan(bundle,scene),proof=this.scenes.proofService();
+    const master=masterId?await proof.master(masterId):null,pair=await this.pairing();
+    const connected=Boolean(pair&&new Date(pair.expiresAt).getTime()>this.clock()&&this.clock()-new Date(pair.lastSeenAt).getTime()<30000);
+    const connection={paired:Boolean(pair),connected,extensionVersion:pair?.version||null,lastSeenAt:pair?.lastSeenAt||null};
+    const preparationBlockers=[],blockers=[],references=[];
+    const prompt=String(scene.flowMetadata?.flowPrompt||scene.prompt||'').trim();
+    if(bundle.schedule||bundle.review_status==='approved')preparationBlockers.push('Content is approved or scheduled; existing production is protected.');
+    if(scene.locked||scene.flowMetadata?.sceneApproved)preparationBlockers.push('Scene artwork is approved or locked; existing artwork is protected.');
+    if(!prompt||prompt.length>6000)preparationBlockers.push('Save a complete scene Flow prompt of at most 6000 characters.');
+    const missingSlots=master?MASTER_SLOTS.filter(([slot])=>!master.assets[slot]).map(([slot])=>slot):MASTER_SLOTS.map(([slot])=>slot);
+    if(slots.length) {
+      if(master?.status!=='approved'||master?.approval?.locked!==true)preparationBlockers.push('Character Master requires all nine references, explicit creator approval and lock.');
+      if(missingSlots.length)preparationBlockers.push(`Missing Character Master references: ${missingSlots.join(', ')}.`);
+      if(master)for(const [slot] of MASTER_SLOTS)if(master.assets[slot]&&!await proof.intact(master.assets[slot]))preparationBlockers.push(`Character Master ${slot} image is missing or changed.`);
+      for(const slot of slots) {
+        const asset=master?.assets[slot],reference={id:`master_${slot}`,slot,label:`Character Master · ${slot}`,available:Boolean(asset),approved:master?.status==='approved'&&master?.approval?.locked===true,intact:false,sha256:asset?.sha256||null,type:null,size:null};
+        if(asset) {
+          try {const verified=await this.referenceFile(reference.id,reference.label,asset);Object.assign(reference,{intact:true,sha256:verified.sha256,type:verified.type,size:verified.size});}
+          catch {preparationBlockers.push(`Required ${slot} reference is missing, changed, unsupported, outside Studio assets or larger than 8 MB.`);}
+        }
+        references.push(reference);
+      }
+    }
+    // Reuse the actual job requirements after visible per-reference diagnostics. Never expose file paths.
+    if(!preparationBlockers.length) {
+      try {await this.requirements(bundle,scene,null);}
+      catch {preparationBlockers.push('The current scene or approved references do not pass the existing FlowPilot requirements.');}
+    }
+    blockers.push(...preparationBlockers);
+    if(!pair)blockers.push('Pair the audited FlowPilot extension with this local Studio.');
+    else if(!connected)blockers.push('Extension heartbeat is stale or pairing expired; open its Studio panel and refresh the connection.');
+    const active=await this.db.getRow("SELECT id,scene_id,state FROM flowpilot_jobs WHERE state IN ('queued','received','running','completed','needs_review','importing') ORDER BY created_at LIMIT 1");
+    if(active)blockers.push('Resolve the current active FlowPilot job before authorizing another. One job at a time.');
+    return {previewOnly:true,nonSpending:true,jobCreated:false,generationAuthorized:false,checkedAt:this.now(),productionId,
+      scene:{id:scene.id,label:scene.label,position:scene.position,revision:scene.revision,prompt,promptSha256:hash(prompt),mode:'Image',ratio:'16:9',outputs:1,fields},
+      characterMaster:masterId?{id:masterId,status:master?.status||'missing',revision:master?.revision||null,approved:master?.status==='approved',locked:master?.approval?.locked===true,requiredReferences:MASTER_SLOTS.length,presentReferences:MASTER_SLOTS.length-missingSlots.length,missingSlots}:null,
+      references,connection,activeJob:active?{id:active.id,sceneId:active.scene_id,state:active.state}:null,
+      readyForPreparation:preparationBlockers.length===0,readyForLiveReview:blockers.length===0,blockers:[...new Set(blockers)],
+      creditEstimate:{status:'unknown',credits:null,model:null,message:'Inspect the actual current Flow model, Image / 16:9 / x1 settings and its displayed credit estimate before authorization. The earlier front image zero-credit display is not an estimate for this scene.'},
+      creatorAction:'After blockers are resolved, personally review this exact prompt, references and rights, then Prepare scene for FlowPilot. Authorize that specific one-image job and its possible credit use in Studio, review Flow settings, and check the consent before pressing Generate authorized scene once in FlowPilot. No automatic generation or retry.',
+      resultAction:'After actual completion and native download, select this exact job downloaded image in FlowPilot. Import stays pending all 14 personal visual QC checks and creator approval.',
+      liveProof:'UNVERIFIED',trustedInput:'Keep disabled; installed setting is not verified by this preview.'};
+  }
   parse(row) {if(!row)return null;return {...row,contract:JSON.parse(row.contract),referenceFiles:JSON.parse(row.reference_files),receipt:JSON.parse(row.receipt),result:JSON.parse(row.result)};}
   publicJob(job) {return {id:job.id,productionId:job.production_id,sceneId:job.scene_id,state:job.state,sceneRevision:job.scene_revision,contractHash:job.contract_hash,extensionJobId:job.extension_job_id,contract:job.contract,receipt:job.receipt,result:job.result,lastError:job.last_error,updatedAt:job.updated_at};}
   async getJob(id) {const row=await this.db.getRow('SELECT * FROM flowpilot_jobs WHERE id=?',[id]);if(!row)error('FlowPilot job not found',404);return this.parse(row);}
@@ -72,14 +130,13 @@ class FlowPilotService {
     return {id,label,path:resolved,sha256:asset.sha256,type:`image/${meta.format}`,size:buffer.length};
   }
   async requirements(bundle,scene,previousSceneId) {
-    const flow=scene.flowMetadata||{},references=[];
-    const masterId=flow.characterMasterId||bundle.assets?.visualProof?.characterMasterId;
-    if(flow.visualType!=='supporting_diagram' && (bundle.assets?.visualProof||masterId)) {
+    const references=[];
+    const {masterId,slots,fields}=this.referencePlan(bundle,scene);
+    if(slots.length) {
       const master=await this.scenes.proofService().master(masterId);
       if(master?.status!=='approved')error('Approve the Character Master and import its reference images before preparing this FlowPilot scene.');
       for(const asset of Object.values(master.assets)) if(!await this.scenes.proofService().intact(asset))error('A locked Character Master reference changed or is missing.');
-      const expression={physical_action:'effort',emotional_reaction:'uncertainty',prop_closeup:'curiosity',consequence:'pointing',payoff:'relief',establishing:'curiosity'}[flow.requirement]||'curiosity';
-      for(const slot of ['front','three_quarter',expression])references.push(await this.referenceFile(`master_${slot}`,`Character Master · ${slot}`,master.assets[slot]));
+      for(const slot of slots)references.push(await this.referenceFile(`master_${slot}`,`Character Master · ${slot}`,master.assets[slot]));
     }
     if(previousSceneId) {
       const previous=bundle.scenes.find(item=>item.id===previousSceneId && item.position<scene.position);
@@ -87,7 +144,6 @@ class FlowPilotService {
       const buffer=await fs.readFile(previous.assetPath);
       references.push(await this.referenceFile('previous_scene','Approved previous-scene continuity',{path:previous.assetPath,sha256:previous.flowMetadata.importEvidence?.sha256||hash(buffer)}));
     }
-    const fields={sceneLabel:scene.label,...Object.fromEntries(['characterRef','setting','action','emotion','propsContinuity','cameraFraming','lighting','evidenceTier','reconstructionNote','negativeConstraints','requirement'].map(key=>[key,String(flow[key]||'')]))};
     return {references,fields,characterMasterId:masterId||null,characterReferenceHash:masterId?(await this.scenes.proofService().master(masterId))?.approval?.referenceHash||null:null};
   }
   async prepare(productionId,sceneId,input={}) {

@@ -976,6 +976,28 @@ body.scrolled .topbar { border-color: rgba(151, 167, 195, .32); }
 .master-reference-grid details{padding:14px;border:1px solid var(--border);border-radius:12px;min-width:0}
 .master-reference-grid textarea,.thumbnail-proof-grid textarea{width:100%;box-sizing:border-box;margin:12px 0}
 .master-preview{display:block;max-width:100%;max-height:280px;object-fit:contain;margin:12px auto}
+.master-front-review{margin:18px 0 26px}
+.master-front-review h4,.master-lock-review h4{font-size:1.05rem;margin:18px 0 12px}
+.master-front-inspection{display:grid;grid-template-columns:minmax(0,1fr) 190px;align-items:start;gap:22px;margin:16px 0}
+.master-front-original{display:block;min-width:0}
+.master-front-original img{display:block;width:100%;max-height:580px;object-fit:contain;background:var(--surface-1);border:1px solid var(--line-strong);border-radius:8px}
+.master-small-review{margin:0;padding:12px;border:1px solid var(--line-strong);border-radius:8px}
+.master-small-review img{display:block;width:160px;max-width:100%;height:auto;margin:0 auto 10px}
+.master-small-review figcaption{font-size:12px;line-height:1.5;color:var(--text-2)}
+.master-hash{overflow-wrap:anywhere;font-size:12px;line-height:1.6;color:var(--text-2)}
+.master-hash code{font-family:monospace}
+.master-provenance{display:grid;grid-template-columns:150px minmax(0,1fr);gap:9px 16px;margin:16px 0;font-size:13px}
+.master-provenance dt{font-weight:650}.master-provenance dd{margin:0;overflow-wrap:anywhere}
+.master-front-review textarea,.master-revision-proposal textarea{display:block;width:100%;box-sizing:border-box;margin:8px 0 12px}
+.master-review-actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.master-review-status{margin:16px 0;white-space:pre-line}
+.master-comparison,.master-revision-proposal{margin:20px 0;padding:14px;border:1px solid var(--line-strong);border-radius:10px}
+.master-comparison-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin-top:18px}
+.master-comparison-grid figure{margin:0;min-width:0;padding:12px;border:1px solid var(--line-strong);border-radius:8px}
+.master-comparison-grid figcaption{font-size:13px;line-height:1.6;margin-bottom:12px}
+.master-comparison-grid img{display:block;width:100%;max-height:320px;object-fit:contain}
+.master-lock-review{margin:24px 0 8px;padding-top:8px;border-top:1px solid var(--line-strong)}
+@media(max-width:700px){.master-front-inspection{grid-template-columns:minmax(0,1fr)}.master-small-review{width:186px;max-width:100%;box-sizing:border-box}.master-provenance{grid-template-columns:minmax(0,1fr);gap:5px}.master-provenance dd{margin-bottom:10px}.master-review-actions .button{width:100%}.master-comparison-grid{grid-template-columns:minmax(0,1fr)}}
 .thumbnail-160{display:block;width:160px!important;height:90px!important;object-fit:contain;margin:16px 0;max-width:none!important}
 .decoded-proof-frames img{width:100%;height:auto}.decoded-proof-frames figure{margin:0}
 .visual-proof-extras details{margin:16px 0}.visual-proof-extras p,.proof-scene-qc p{line-height:1.6}
