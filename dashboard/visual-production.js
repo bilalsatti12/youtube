@@ -1,4 +1,4 @@
-/* global api, $, ui, escapeHTML, showToast, openContent, refreshContentDialog, navigator */
+/* global api, $, ui, escapeHTML, showToast, openContent, refreshContentDialog, navigator, renderFlowpilotQC */
 const visualLabel = key => key.replaceAll('_',' ');
 const visualChecks = (keys,group) => `<fieldset class="source-checklist"><legend>Personal creator review</legend>${keys.map(key=>`<label><input type="checkbox" data-${group}="${escapeHTML(key)}"> ${escapeHTML(visualLabel(key))}</label>`).join('')}</fieldset>`;
 const checkedVisual = (element,group) => Object.fromEntries([...element.querySelectorAll(`[data-${group}]`)].map(input=>[input.getAttribute(`data-${group}`),input.checked]));
@@ -32,7 +32,7 @@ function renderVisualProofExtras(item) {
 }
 // eslint-disable-next-line no-unused-vars
 function renderProofSceneQC(item,scene) {
-  if(!item.assets?.visualProof) return '';
+  if(!item.assets?.visualProof) return renderFlowpilotQC(scene);
   return `<div class="proof-scene-qc"><p><b>Visual requirement:</b> ${escapeHTML(visualLabel(scene.flowMetadata.requirement))} · motion ${escapeHTML(visualLabel(scene.flowMetadata.motion))}</p><p><b>Evidence boundary:</b> ${escapeHTML(scene.flowMetadata.reconstructionNote)}</p>${scene.flowMetadata.duplicateFlags?.length?'<p class="danger-text">Similarity/duplicate flag: compare this scene with the other imported images. Exact duplicates cannot be approved.</p>':''}${visualChecks(item.checklists.visual,'visual-check')}<label>Continuity / similarity review note<textarea data-continuity-note maxlength="1500">${escapeHTML(scene.flowMetadata.visualQC?.continuityNote||'')}</textarea></label><label><input type="checkbox" data-visual-confirmed>I personally inspected this exact image against all 14 checks and the approved Character Master.</label><label class="upload-button">Import exact spoken narration for this scene<input type="file" data-proof-audio accept="audio/*"></label><p>No paid narration call is needed. Imported narration resets scene QC because the actual cut duration changes.</p></div>`;
 }
 async function uploadVisual(url,file,technicalOnly=false) {

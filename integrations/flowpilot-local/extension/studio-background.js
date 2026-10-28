@@ -1,0 +1,148 @@
+/* global TextEncoder, Blob, atob, FlowStudioBridge, chrome, crypto, FlowAssets, FlowCore, FlowStudio, locked, state, target, enqueueSingle, tick */
+/* Small paired loopback adapter; the existing FlowPilot queue owns all Flow actions. */
+(function(root){
+  "use strict";
+  function create(dependencies){
+    const {chrome,fetch,crypto,assets,core,getState,assertTarget,enqueueSingle,tick}=dependencies,S=dependencies.studio||root.FlowStudio;
+    const load=async key=>(await chrome.storage.local.get(key))[key];
+    const store=async(key,value)=>chrome.storage.local.set({[key]:value});
+    async function connection(){const value=await load(S.CONNECTION);if(!value||!S.id(value.pairId)||typeof value.token!=="string"||!value.token)throw Error("Pair FlowPilot with Studio first.");return value;}
+    async function request(route,{method="POST",body,raw=false,headers={}}={},pair){
+      const auth=pair||await connection();
+      const response=await fetch(S.BASE+S.PATH+route,{method,headers:{...(raw?{}:{"Content-Type":"application/json"}),Authorization:`Bearer ${auth.token}`,...headers},body:body===undefined?undefined:raw?body:JSON.stringify(body),credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",cache:"no-store",signal:AbortSignal.timeout(20000)});
+      if(raw&&method==="GET"){if(!response.ok)throw Error("Studio reference transfer was refused. Refresh the scene authorization.");return response;}
+      let payload;try{payload=await response.json();}catch{throw Error("Studio returned an invalid bridge response.");}
+      if(!response.ok||payload.success===false)throw Error(response.status===401||response.status===403?"Studio pairing or scene authorization expired. Re-pair before continuing.":"Studio refused this scene operation. Review its current scene status.");
+      return payload.result;
+    }
+    async function current(){
+      const auth=await load(S.CONNECTION),contract=await load(S.PENDING),records=await load(S.JOBS)||{},record=contract&&records[contract.id],job=record&&getState().jobs.find(item=>item.id===record.extensionJobId);
+      return {auth,contract,records,record,job};
+    }
+    async function postStatus(contract,record,state,error,receipt){
+      return request(`/jobs/${encodeURIComponent(contract.id)}/status`,{body:{...S.identity(contract,record.extensionJobId),status:state,...(error?{error}:{}),...(receipt?{receipt}:{})}});
+    }
+    async function receipt(job,contract){
+      if(!job||!["complete","generated"].includes(job.status)||job.results.length!==1||!Number.isInteger(job.results[0].downloadId)||job.results[0].downloadState!=="complete")return null;
+      const result=job.results[0],[item]=await chrome.downloads.search({id:result.downloadId});
+      if(!item||item.id!==result.downloadId||item.state!=="complete")return null;
+      const filename=S.basename(item.filename);
+      const expected=new RegExp(`^${contract.downloadName}(?: \\([1-9]\\d*\\))?\\.(?:png|jpg|jpeg|webp)$`,"i");
+      if(filename!==result.savedFilename||!expected.test(filename))throw Error("The exact Studio download could not be verified. Inspect this job in Chrome Downloads.");
+      return {downloadId:item.id,filename,...(Number.isFinite(item.fileSize)&&item.fileSize>0?{size:item.fileSize}:{})};
+    }
+    async function sync(){
+      const context=await current();if(!context.auth||!context.contract||!context.record)return S.panelSummary(context.auth,context.contract,context.record,context.job);
+      const {contract,records,record,job}=context;
+      if(record.pairId!==context.auth.pairId||record.contractHash!==contract.contractHash)throw Error("Studio job identity changed. No generation will be repeated.");
+      if(record.blocked)return S.panelSummary(context.auth,contract,record,job);
+      if(!record.imported){
+        const state=S.status(job,record.attemptedAt);
+        record.receipt=await receipt(job,contract)||record.receipt||null;
+        const error=["needs_review","failed"].includes(state)?"Inspect this job in the FlowPilot queue and connected Flow tab. No automatic generation retry is allowed.":null;
+        record.lastError=error;
+        await store(S.JOBS,records);
+        const response=await postStatus(contract,record,state,error,record.receipt),serverState=response?.state||response?.status||response?.job?.status;
+        if(serverState==="imported_pending_review") {record.imported=true;record.importedAt=Date.now();record.lastError=null;await store(S.JOBS,records);}
+      }
+      return S.panelSummary(context.auth,contract,record,job);
+    }
+    async function pair(code){
+      if(typeof code!=="string"||!code.trim()||code.length>80)throw Error("Enter the pairing code shown in Studio.");
+      const response=await fetch(S.BASE+S.PATH+"/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code.trim(),version:"1.3.1",adapterVersion:1}),credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",cache:"no-store",signal:AbortSignal.timeout(15000)});
+      const payload=await response.json();const value=payload.result;
+      if(!response.ok||payload.success===false||!value||!S.id(value.pairId)||typeof value.token!=="string"||!value.token)throw Error("Studio pairing was refused. Request a fresh code in Studio.");
+      await store(S.CONNECTION,{pairId:value.pairId,token:value.token});await chrome.storage.local.remove(S.PENDING);return S.panelSummary({pairId:value.pairId},null,null,null);
+    }
+    async function poll(){
+      const auth=await load(S.CONNECTION);if(!auth)return S.panelSummary(null,null,null,null);
+      const result=await request("/poll",{body:{version:"1.3.1",adapterVersion:1}});
+      if(!result?.job&&result?.blocked){
+        const blocked=await current();
+        if(blocked.record){blocked.record.blocked=true;blocked.record.lastError=String(result.message||"Studio scene requirements changed; review and authorize the scene again.").replace(/(?:https?|chrome-extension):\/\/\S+/g,"[endpoint]").replace(/Bearer\s+\S+/gi,"[redacted]").slice(0,350);await store(S.JOBS,blocked.records);return S.panelSummary(auth,blocked.contract,blocked.record,blocked.job);}
+        return {...S.panelSummary(auth,null,null,null),status:"needs_review",lastError:"Studio scene requirements need review before a generation can be received."};
+      }
+      if(result?.job){
+        const contract=S.validateContract(result.job,auth.pairId);
+        if(await S.sha256(new TextEncoder().encode(contract.prompt),crypto)!==contract.promptSha256)throw Error("Studio prompt fingerprint changed; generation is blocked.");
+        const existing=await current();
+        if(existing.contract?.id!==contract.id&&existing.record&&!existing.record.imported&&existing.record.attemptedAt&&!['complete','generated','skipped'].includes(existing.job?.status))throw Error("Resolve the current Studio scene before receiving another one.");
+        const records=existing.records,record=records[contract.id];
+        if(record&&(record.contractHash!==contract.contractHash||record.pairId!==contract.pairId))throw Error("A Studio job identity was reused with different content. Generation is blocked.");
+        records[contract.id]=record||{pairId:contract.pairId,contractHash:contract.contractHash,extensionJobId:`studio_${contract.id}`,receivedAt:Date.now(),attemptedAt:null,imported:false};
+        records[contract.id].blocked=false;
+        await store(S.JOBS,records);await store(S.PENDING,contract);
+      }
+      return sync();
+    }
+    async function generate(studioJobId){
+      const {auth,contract,records,record,job}=await current();
+      if(!auth||!contract||contract.id!==studioJobId||!record||record.pairId!==auth.pairId||record.contractHash!==contract.contractHash)throw Error("Receive the current authorized Studio scene first.");
+      if(record.blocked)throw Error("Studio scene requirements need review before generation.");
+      if(record.attemptedAt){await sync();return {...S.panelSummary(auth,contract,record,job),alreadyAttempted:true};}
+      if(getState().mode==="running"||getState().jobs.some(item=>core.ACTIVE.includes(item.status)))throw Error("Resolve the active FlowPilot scene before generating this Studio scene.");
+      const fresh=await request("/poll",{body:{version:"1.3.1",adapterVersion:1}});
+      if(!fresh?.job||fresh.job.id!==contract.id||fresh.job.contractHash!==contract.contractHash||fresh.job.pairId!==auth.pairId||fresh.job.authorization?.generation!==true)throw Error("Studio scene authorization changed. Refresh its requirements before generating.");
+      await assertTarget();
+      const assetIds=[];
+      for(const reference of contract.references){
+        const response=await request(`/jobs/${encodeURIComponent(contract.id)}/references/${encodeURIComponent(reference.id)}`,{method:"GET",raw:true});
+        if(Number(response.headers.get("content-length"))>S.MAX_REFERENCE)throw Error("A reference exceeds FlowPilot's 8 MB limit; attach a reviewed smaller reference manually.");
+        const bytes=await response.arrayBuffer();
+        if(bytes.byteLength!==reference.size||bytes.byteLength>S.MAX_REFERENCE||await S.sha256(bytes,crypto)!==reference.sha256)throw Error("A Character Master or previous-scene reference changed. Refresh the authorized scene.");
+        const assetId=`studio_${contract.id}_${reference.id}`,extension=reference.type==="image/jpeg"?"jpg":reference.type.split("/")[1],name=`${contract.id}_${reference.id}.${extension}`;
+        await assets.put({id:assetId,name,type:reference.type,blob:new Blob([bytes],{type:reference.type}),studioReference:{sha256:reference.sha256,jobId:contract.id,referenceId:reference.id}});assetIds.push(assetId);
+      }
+      const prepared=core.validateJob({title:contract.fields.sceneLabel||contract.fields.label||`Studio ${contract.sceneId}`,prompt:contract.prompt,mode:"Image",videoType:"Ingredients",ratio:"16:9",outputs:1,assetIds,references:[],flowAgent:false,keepReferences:false,downloadName:contract.downloadName});
+      prepared.id=record.extensionJobId;prepared.studio={jobId:contract.id,pairId:auth.pairId,...S.identity(contract,record.extensionJobId),sceneRevision:contract.sceneRevision,promptSha256:contract.promptSha256};
+      record.attemptedAt=Date.now();await store(S.JOBS,records);
+      try{await enqueueSingle(prepared);}catch(error){record.lastError="The job was reserved but preparation acknowledgement is uncertain. Inspect the existing queue; do not generate it again.";await store(S.JOBS,records);await postStatus(contract,record,"needs_review",record.lastError).catch(()=>{});throw Error(record.lastError);}
+      tick().catch(()=>{});await postStatus(contract,record,"running");return S.panelSummary(auth,contract,record,prepared);
+    }
+    async function validateSubmission(job){
+      const {auth,contract,records,record}=await current();
+      try {
+        if(!job?.studio||!auth||!contract||!record||!record.attemptedAt||record.blocked||record.imported||record.extensionJobId!==job.id||record.pairId!==auth.pairId||record.contractHash!==contract.contractHash||job.studio.jobId!==contract.id||job.studio.sceneId!==contract.sceneId||job.studio.productionId!==contract.productionId||job.studio.contractHash!==contract.contractHash||job.studio.sceneRevision!==contract.sceneRevision)throw Error("Studio job identity or authorization changed before submission.");
+        if(job.mode!=="Image"||job.ratio!=="16:9"||job.outputs!==1||await S.sha256(new TextEncoder().encode(job.prompt),crypto)!==contract.promptSha256)throw Error("Studio scene settings or prompt changed before submission.");
+        const fresh=await request("/poll",{body:{version:"1.3.1",adapterVersion:1}});
+        if(fresh?.blocked||!["queued","received","running"].includes(fresh?.jobState)||!fresh?.job)throw Error("Studio request was cancelled, changed or needs review before submission.");
+        const authorized=S.validateContract(fresh.job,auth.pairId);
+        if(authorized.id!==contract.id||authorized.sceneId!==contract.sceneId||authorized.productionId!==contract.productionId||authorized.sceneRevision!==contract.sceneRevision||authorized.contractHash!==contract.contractHash||authorized.promptSha256!==contract.promptSha256)throw Error("Studio scene or approved references changed before submission.");
+        return true;
+      } catch(error) {
+        const message="Studio authorization could not be revalidated immediately before generation. The job is paused for review; no generation was submitted or automatically retried.";
+        if(record){record.blocked=true;record.lastError=message;await store(S.JOBS,records);}
+        throw Error(message);
+      }
+    }
+    async function importResult(message){
+      const context=await current(),{contract,records,record,job}=context;
+      if(!context.auth||!contract||contract.id!==message.studioJobId||!record?.attemptedAt||record.pairId!==context.auth.pairId)throw Error("Select the exact completed Studio job first.");
+      if(record.imported)return {imported:true,pendingReview:true,alreadyImported:true};
+      const verified=await receipt(job,contract);if(!verified)throw Error("Download this exact job through the existing FlowPilot queue before importing it.");
+      if(!S.imageType(message.type)||typeof message.filename!=="string"||message.filename!==verified.filename||message.filename!==S.basename(message.filename)||!Number.isInteger(message.size)||message.size<1||message.size>S.MAX_RESULT||verified.size&&message.size!==verified.size)throw Error("Select this job's exact downloaded PNG, JPEG or WebP file; filename and known size must match its receipt.");
+      if(typeof message.base64!=="string"||message.base64.length>Math.ceil(S.MAX_RESULT/3)*4+4||!/^[A-Za-z0-9+/]*={0,2}$/.test(message.base64))throw Error("The selected image data is invalid or too large.");
+      const bytes=Uint8Array.from(atob(message.base64),character=>character.charCodeAt(0));if(bytes.byteLength!==message.size)throw Error("Selected image size does not match its data.");
+      await request(`/jobs/${encodeURIComponent(contract.id)}/result`,{method:"PUT",raw:true,body:new Blob([bytes],{type:message.type}),headers:{"Content-Type":message.type,"x-production-id":contract.productionId,"x-scene-id":contract.sceneId,"x-contract-hash":contract.contractHash,"x-extension-job-id":record.extensionJobId,"x-file-name":message.filename,"x-download-id":String(verified.downloadId)}});
+      record.imported=true;record.importedAt=Date.now();record.lastError=null;record.receipt=verified;await store(S.JOBS,records);return {imported:true,pendingReview:true};
+    }
+    async function disconnect(){await chrome.storage.local.remove([S.CONNECTION,S.PENDING]);return S.panelSummary(null,null,null,null);}
+    return {pair,poll,sync,generate,validateSubmission,importResult,disconnect,current};
+  }
+  function install(dependencies){
+    const bridge=create(dependencies),{chrome,locked}=dependencies;
+    chrome.runtime.onMessage.addListener((message,sender,respond)=>{
+      if(!String(message?.type||"").startsWith("STUDIO_"))return;
+      let allowed=false;try{const url=new URL(sender.url);allowed=sender.id===chrome.runtime.id&&!sender.tab&&url.protocol==="chrome-extension:"&&url.hostname===chrome.runtime.id&&url.pathname==="/panel.html";}catch{/* Reject absent or unrelated sender URLs. */}
+      if(!allowed){respond({ok:false,error:"Studio operations require FlowPilot's own panel."});return;}
+      const handlers={STUDIO_PAIR:()=>bridge.pair(message.code),STUDIO_POLL:()=>bridge.poll(),STUDIO_STATUS:()=>bridge.sync(),STUDIO_GENERATE:()=>bridge.generate(message.studioJobId),STUDIO_IMPORT:()=>bridge.importResult(message),STUDIO_DISCONNECT:()=>bridge.disconnect()};
+      if(!handlers[message.type]){respond({ok:false,error:"Unknown Studio operation."});return;}
+      locked(handlers[message.type]).then(data=>respond({ok:true,data}),error=>respond({ok:false,error:String(error?.message||"Studio operation stopped; inspect the existing FlowPilot queue.").replace(/(?:https?|chrome-extension):\/\/\S+/g,"[endpoint]").replace(/Bearer\s+\S+/gi,"[redacted]").slice(0,350)}));return true;
+    });return bridge;
+  }
+  root.FlowStudioBridge={create,install};
+  if(typeof module==="object"&&module.exports)module.exports=root.FlowStudioBridge;
+})(typeof globalThis!=="undefined"?globalThis:this);
+if(typeof chrome!=="undefined"&&typeof locked==="function"){
+  FlowStudioBridge.active=FlowStudioBridge.install({chrome,fetch,crypto,assets:FlowAssets,core:FlowCore,studio:FlowStudio,locked,getState:()=>state,assertTarget:target,enqueueSingle,tick});
+}

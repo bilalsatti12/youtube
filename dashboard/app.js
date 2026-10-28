@@ -1,4 +1,4 @@
-/* global renderIntelligence, renderVisualStudio, renderVisualProofExtras, renderProofSceneQC, checkedVisual */
+/* global renderIntelligence, renderVisualStudio, renderVisualProofExtras, renderProofSceneQC, checkedVisual, loadFlowpilot, renderFlowpilotPanel, renderFlowpilotScene */
 const ui = {
   state: null,
   currentView: 'overview',
@@ -962,7 +962,7 @@ function renderSceneEditor(item, canReview = true) {
   const storyRatio = screenTime > 0 ? Math.round(storyScreenTime / screenTime * 100) : 0;
   const missingAssetsCount = scenes.filter(scene => scene.status === 'missing_asset' || !scene.assetPath).length;
   const approvedCount = scenes.filter(scene => Boolean(scene.sceneApproved || scene.flowMetadata?.sceneApproved)).length;
-  return `${renderVisualProofExtras(item)}<section class="scene-repair-panel">
+  return `${renderVisualProofExtras(item)}${renderFlowpilotPanel(item)}<section class="scene-repair-panel">
     <div class="panel-heading scene-heading">
       <div><p class="eyebrow">MANUAL GOOGLE FLOW PRE-RENDER STUDIO · SCENE REPAIR</p><h3>Story-beat visual direction &amp; manual artwork import</h3><p>Copy each scene's original Google Flow prompt, generate and upload full-frame 16:9 artwork per beat, approve each scene, and assemble the clean final video locally.</p></div>
       ${canReview ? `<button type="button" class="button primary small" data-rebuild-scenes="${escapeHTML(item.id)}">${missingAssetsCount ? 'Blocked: Upload Missing Artwork' : 'Assemble / Rebuild Final Video'}</button>` : ''}
@@ -1025,6 +1025,7 @@ function renderSceneEditor(item, canReview = true) {
           </div>
           <input type="hidden" data-scene-field="prompt" value="${escapeHTML(scene.prompt)}">
           ${verifiedSources.length ? `<fieldset class="source-checklist scene-sources" ${disabled ? 'disabled' : ''}><legend>Verified evidence linked to this narration</legend>${verifiedSources.map(source => `<label><input type="checkbox" data-scene-source value="${escapeHTML(source.id)}" ${sourceIds.has(source.id) ? 'checked' : ''}> ${escapeHTML(source.title)}</label>`).join('')}</fieldset>` : ''}
+          ${renderFlowpilotScene(item,scene,index)}
           ${renderProofSceneQC(item, scene)}
           <div class="scene-options">
             <label class="toggle"><input type="checkbox" data-scene-field="sceneApproved" ${sceneApproved ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span></span> Original Flow artwork selected &amp; approved</label>
@@ -1093,6 +1094,7 @@ async function openContent(productionId) {
   $('#loading').classList.add('active');
   try {
     const item = await api(`/api/content/${encodeURIComponent(productionId)}`);
+    await loadFlowpilot().catch(()=>null);
     const data = item.editorData || {};
     const title = data.title || item.seo?.title || item.script?.title || item.strategy?.topic || 'Untitled content';
     const description = data.description || item.seo?.description || '';

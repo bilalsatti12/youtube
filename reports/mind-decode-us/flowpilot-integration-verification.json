@@ -1,0 +1,93 @@
+{
+  "verifiedAt": "2026-10-28T17:41:01.569Z",
+  "archiveSha256": "3B1BFB2D926336A315B8C4076781B75CB019D5383BF8FCBD9038B6EAA176662A",
+  "extension": {
+    "manifestVersion": 3,
+    "version": "1.3.1",
+    "minimumChrome": "120",
+    "sourceReused": true,
+    "originalSourceFiles": 12,
+    "staticIconsUnchanged": 3,
+    "adapterVersion": 1,
+    "installedChromeVerified": false,
+    "installedChromeLimitation": "Managed browser policy blocked the Chrome Extensions surface; no alternative protocol, browser surface or CDP workaround used.",
+    "auditedOriginalExtensionFiles": 15,
+    "staticIconsCommitted": false,
+    "iconBehavior": "Chrome default icon; original PNG icons remain local ignored files"
+  },
+  "capabilities": {
+    "prompts": "SUPPORTED",
+    "settings": "SUPPORTED",
+    "characterReferences": "SUPPORTED",
+    "previousSceneReferences": "PARTIALLY_SUPPORTED",
+    "multipleImages": "SUPPORTED",
+    "completionDetection": "SUPPORTED",
+    "nativeDownloads": "SUPPORTED",
+    "durableQueue": "SUPPORTED",
+    "boundedFailureHandling": "SUPPORTED",
+    "automaticFileBytes": "MISSING",
+    "creatorSelectedResultImport": "SUPPORTED",
+    "liveFlowVerification": "UNVERIFIED"
+  },
+  "protectedHistory": {
+    "productions": {
+      "unchanged": true,
+      "sha256": "ba1e7463a74818de41b91e83d057af0935c8a2c02996c041a44bf5d337234208"
+    },
+    "scenes": {
+      "unchanged": true,
+      "sha256": "f04f1b12d827ee1af48e6b6e26260a4749a4c05e65f70053a6926e0e8ad3e233"
+    },
+    "masters": {
+      "unchanged": true,
+      "sha256": "07c4accb22f2ee5977f50c7df4359cc65f96000e0248de39353229a30b3e37c0"
+    },
+    "references": {
+      "unchanged": true,
+      "sha256": "6939b5ec96cf8f5b01fb02c74452f68179fb4d793e4dab1baae781912d45d9e0"
+    },
+    "memory": {
+      "unchanged": true,
+      "sha256": "ef2ffd627331fb9732863add8e3c4ca11fa85ef8694ecc9ae2099ac952fc51cc"
+    },
+    "profiles": {
+      "unchanged": true,
+      "sha256": "f00027f6b22792f48b86c58c05083694153f5174bf28e8994d289832ef51ac25"
+    },
+    "published": {
+      "unchanged": true,
+      "sha256": "49ea95c508e7ae622a74824ff9ceee4fdb784ec67c7f2ce1654660d030fbb949"
+    },
+    "pairing": {
+      "unchanged": true,
+      "sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    "jobs": {
+      "unchanged": true,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    }
+  },
+  "validation": {
+    "systemSuites": 56,
+    "systemFailures": 0,
+    "extensionOfflineChecks": 67,
+    "focusedIntegrationGroups": 16,
+    "desktopChecks": 6,
+    "browserErrors": 0,
+    "lintErrors": 0,
+    "lintWarnings": 0
+  },
+  "sourceAudit": {
+    "hardcodedSecretsFound": 0,
+    "archiveExecutedBeforeInspection": false,
+    "googleCredentialsTransferred": false,
+    "importedMediaCommitted": false
+  },
+  "liveGoogleFlowGeneration": false,
+  "paidCalls": 0,
+  "canonicalAssetsImported": 0,
+  "creatorApprovalsAdded": 0,
+  "automaticFileReturn": false,
+  "resultTransfer": "creator selects exact native downloaded file; authenticated image bytes enter existing SceneRepair",
+  "sourceOnly": true
+}

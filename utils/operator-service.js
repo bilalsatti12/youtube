@@ -65,6 +65,8 @@ class OperatorService {
     const scenes = production.scenes || [];
     let sceneAudioReady = false;
     if (scenes.length) {
+      const flowpilotUnapproved = scenes.filter(scene=>scene.flowMetadata?.flowpilot && (!scene.flowMetadata.sceneApproved || !scene.flowMetadata.visualQC));
+      if(flowpilotUnapproved.length) checks.push(this.check('flowpilot_artwork',false,`${flowpilotUnapproved.length} FlowPilot scene(s) require creator visual approval`));
       const readiness = [];
       for (const scene of scenes) {
         readiness.push(scene.narrationStatus === 'intentional_silence' || (

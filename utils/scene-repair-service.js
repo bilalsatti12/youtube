@@ -440,13 +440,27 @@ class SceneRepairService {
     const scriptChanged = scriptText !== scene.scriptText;
     const promptChanged = promptInput !== scene.prompt;
     const durationChanged = duration !== scene.duration;
+    if(input.rejectArtwork === true && existingFlow.flowpilot) {nextFlow.sceneApproved=false;nextFlow.visualQC=null;nextFlow.visualRejection={at:new Date().toISOString(),reason:'Creator rejected imported artwork; replace it before approval'};}
     if (strictProof) await this.proofService().validateSceneEdit(bundle, scene, nextFlow, input, scriptChanged || promptChanged || durationChanged || flowFieldsChanged);
+    else if (existingFlow.flowpilot) {
+      const changed = scriptChanged || promptChanged || durationChanged || flowFieldsChanged;
+      if (changed) {nextFlow.sceneApproved = false;nextFlow.visualQC = null;}
+      if (input.sceneApproved !== undefined && typeof input.sceneApproved !== 'boolean') throw this.error('Approval must be an explicit boolean',400);
+      if (input.sceneApproved === true) {
+        const { VISUAL_CHECKS } = require('./visual-proof-plan');
+        if (changed || scene.status === 'visual_stale' || !scene.assetPath || !await this.proofService().intact({path:scene.assetPath,...existingFlow.importEvidence})) throw this.error('Import current intact artwork and save changes before visual approval',409);
+        if (input.visualConfirmed !== true || VISUAL_CHECKS.some(key=>input.visualChecks?.[key] !== true)) throw this.error('Personally inspect all 14 visual checks before FlowPilot artwork approval',409);
+        if (existingFlow.duplicateFlags?.some(flag=>flag.kind==='exact')) throw this.error('Duplicate artwork must be replaced',409);
+        if (existingFlow.duplicateFlags?.length && String(input.continuityNote||'').trim().length<20) throw this.error('Explain flagged similarity and continuity before approval',409);
+        nextFlow.visualQC = {checks:input.visualChecks,at:new Date().toISOString(),assetSha256:existingFlow.importEvidence.sha256,continuityNote:String(input.continuityNote||'').slice(0,1500)};
+      }
+    }
     const next = await this.db.updateProductionScene(productionId, sceneId, {
       label, scriptText, prompt: promptInput, duration, provenanceSourceIds,
       flowMetadata: nextFlow,
       locked: input.locked === undefined ? scene.locked : input.locked === true,
       narrationStatus: scriptChanged ? 'stale' : scene.narrationStatus,
-      status: promptChanged ? 'visual_stale' : scriptChanged || durationChanged ? 'needs_rebuild' : scene.status,
+      status: promptChanged || (input.rejectArtwork === true && existingFlow.flowpilot) ? 'visual_stale' : scriptChanged || durationChanged ? 'needs_rebuild' : scene.status,
       revision: scriptChanged || promptChanged || durationChanged ? scene.revision + 1 : scene.revision
     });
 
@@ -709,9 +723,12 @@ class SceneRepairService {
     const scene = bundle.scenes.find(item => item.id === sceneId);
     if (!scene) throw this.error('Scene not found', 404);
     if (scene.locked) throw this.error('Unlock this scene before replacing its asset', 409);
+    if (file.preserveApproved && scene.flowMetadata?.sceneApproved) throw this.error('Approved scene artwork is protected',409);
+    if (file.expectedRevision !== undefined && scene.revision !== file.expectedRevision) throw this.error('Scene revision changed before image import',409);
     if (file.rightsConfirmed !== true) throw this.error('Confirm that you have rights to the replacement asset', 400, 'RIGHTS_CONFIRMATION_REQUIRED');
     if (!Buffer.isBuffer(file.buffer) || !file.buffer.length) throw this.error('Replacement asset is empty', 400);
-    const proofEvidence = bundle.assets?.visualProof ? await this.proofService().sceneImportEvidence(bundle, scene, file) : null;
+    const flowpilotControlled = Boolean(file.flowpilot || scene.flowMetadata?.flowpilot);
+    const proofEvidence = bundle.assets?.visualProof || flowpilotControlled ? await this.proofService().sceneImportEvidence(bundle.assets?.visualProof ? bundle : {...bundle,assets:{...bundle.assets,visualProof:{}}}, scene, file) : null;
 
     const contentType = String(file.contentType || '').toLowerCase();
     const assetType = contentType.startsWith('image/') ? 'image' : contentType.startsWith('video/') ? 'video' : null;
@@ -722,9 +739,9 @@ class SceneRepairService {
       throw this.error('Replacement asset file type is not supported', 415);
     }
     const directory = path.join(this.dataRoot, 'scene-assets', productionId);
-    const outputPath = path.join(directory, `${scene.id}_r${scene.revision + 1}${extension}`);
+    const outputPath = path.join(directory, `${scene.id}_r${scene.revision + 1}${file.flowpilot ? `_${crypto.randomUUID()}` : ''}${extension}`);
     await fs.mkdir(directory, { recursive: true });
-    await fs.writeFile(outputPath, file.buffer);
+    await fs.writeFile(outputPath, file.buffer, file.flowpilot ? {flag:'wx'} : undefined);
     try {
       if (assetType === 'video') {
         if (!await this.mediaGeneration?.isValidVideo?.(outputPath)) throw new Error('Video is not a valid, decodable MP4-compatible asset');
@@ -736,7 +753,9 @@ class SceneRepairService {
       throw this.error(error.message || 'Replacement asset is invalid', 422);
     }
 
-    const next = await this.db.updateProductionScene(productionId, sceneId, {
+    let next;
+    try { next = await this.db.updateProductionScene(productionId, sceneId, {
+      ...(file.expectedRevision !== undefined ? {expectedRevision:file.expectedRevision,expectedFlowMetadata:JSON.stringify(scene.flowMetadata||{})} : {}),
       assetType, assetOrigin: 'uploaded', assetPath: outputPath, provider: 'operator-upload', model: null,
       externalTaskId: null, rightsConfirmed: true, containsSyntheticMedia: file.containsSyntheticMedia === true,
       status: 'needs_rebuild', revision: scene.revision + 1,
@@ -745,10 +764,11 @@ class SceneRepairService {
         ...(scene.flowMetadata || {}),
         sceneApproved: proofEvidence ? false : file.sceneApproved !== undefined ? Boolean(file.sceneApproved) : true,
         ...(proofEvidence || {}),
+        ...(file.flowpilot ? {flowpilot:file.flowpilot} : scene.flowMetadata?.flowpilot ? {flowpilot:{...scene.flowMetadata.flowpilot,sourceSuperseded:true,transfer:'manual_replacement',sha256:proofEvidence.importEvidence.sha256}} : {}),
         uploadedFilename: file.filename || path.basename(outputPath),
         uploadedAt: new Date().toISOString()
       }
-    });
+    }); } catch(error) { if(file.flowpilot) await fs.unlink(outputPath).catch(()=>{});throw error; }
     await this.db.saveProductionSceneRevision({
       productionId, sceneId, action: 'replace_asset', before: scene, after: next,
       costEvidence: { billed: false }
@@ -774,6 +794,7 @@ class SceneRepairService {
     const fullNarrationReady = await this.videoGenerator.isUsableAudioFile(bundle.assets?.audio?.path);
     const currentSceneAudio = [];
     for (const scene of scenes) {
+      if (scene.flowMetadata?.flowpilot && (!scene.flowMetadata.sceneApproved || !scene.flowMetadata.visualQC || !await this.proofService().intact({path:scene.assetPath,...scene.flowMetadata.importEvidence}))) missing.push(`${scene.label}: FlowPilot artwork requires current manual visual approval`);
       if (!['current', 'intentional_silence'].includes(scene.narrationStatus)) {
         missing.push(`${scene.label}: narration is ${String(scene.narrationStatus || 'unavailable').replaceAll('_', ' ')}`);
       }

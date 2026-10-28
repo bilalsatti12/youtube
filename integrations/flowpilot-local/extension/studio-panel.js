@@ -1,0 +1,57 @@
+/* global chrome, btoa */
+/* The Studio block is independent of FlowPilot's original queue, Agent and controls UI. */
+(()=>{
+  "use strict";
+  const panel=globalThis.FlowPilotPanel;if(!panel)return;
+  const section=document.createElement("section");section.className="card studio-integration";section.setAttribute("aria-labelledby","studioBridgeHeading");
+  section.innerHTML=`<div class="eyebrow">MIND DECODE US STUDIO · LOCAL ADAPTER</div><h2 id="studioBridgeHeading">One original scene. Your approval.</h2><p class="hint">Pair only with your local Studio. Receiving a scene is free; the explicit generation button below can consume Flow credits. Existing Manual Flow remains available.</p><div class="row"><label>Studio pairing code<input id="studioPairCode" type="password" autocomplete="off" maxlength="80" placeholder="Code from Studio"></label><button id="studioPair" class="secondary" type="button">Pair local Studio</button></div><div class="row wrap spaced"><button id="studioRefresh" class="secondary" type="button">Receive / refresh scene</button><button id="studioDisconnect" class="text-button" type="button">Disconnect Studio</button></div><p id="studioBridgeStatus" class="hint" role="status">Studio disconnected. Pairing does not start a generation.</p><div id="studioSceneDetails" hidden><p id="studioSceneIdentity"></p><details><summary>Exact original prompt and reference requirements</summary><textarea id="studioScenePrompt" readonly rows="5"></textarea><ul id="studioReferenceList"></ul><p id="studioFields" class="hint"></p></details><label class="checkbox"><input id="studioGenerationConsent" type="checkbox">I authorize this one received scene generation and its possible Flow credit use.</label><button id="studioGenerateOnce" class="primary" type="button" disabled>Generate authorized scene once</button><p class="hint">Uses FlowPilot's existing standard-image queue and exact approved reference uploads. No bulk run or automatic generation retry. Resolve any existing queue job first.</p><div id="studioFileStep" hidden><label class="secondary file-label">Select this job’s downloaded image and import to Studio<input id="studioImportFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></label><p id="studioReceipt" class="hint"></p></div><p id="studioApprovalState" class="hint">A completed generation is never approved artwork. Preview and approve or reject it in Studio.</p></div>`;
+  const connection=document.querySelector("section.connection");if(connection)connection.after(section);else document.querySelector("main").prepend(section);
+  const $=id=>document.getElementById(id);let current=null,polling=false,stopped=false,lastJob=null;
+  const demo=!globalThis.chrome?.runtime?.id;
+  function render(value){
+    current=value;
+    $("studioBridgeStatus").textContent=value.connected?`Studio connected · ${String(value.status||"idle").replaceAll("_"," ")}${value.lastError?" · "+value.lastError:""}`:"Studio disconnected. Pairing does not start a generation.";
+    $("studioSceneDetails").hidden=!value.scene;$("studioDisconnect").disabled=!value.connected;
+    if(value.studioJobId!==lastJob){$("studioGenerationConsent").checked=false;lastJob=value.studioJobId;}
+    if(value.scene){
+      $("studioSceneIdentity").textContent=`Current scene: ${value.scene.label} · revision ${value.scene.revision}`;$("studioScenePrompt").value=value.scene.prompt;
+      $("studioReferenceList").replaceChildren(...value.scene.references.map(reference=>{const item=document.createElement("li");item.textContent=`${reference.label} · ${(reference.size/1024).toFixed(0)} KB · SHA-256 ${reference.sha256.slice(0,12)}…`;return item;}));
+      if(!value.scene.references.length){const item=document.createElement("li");item.textContent="No Studio reference images supplied; use Manual Flow if this beat requires references not present in this contract.";$("studioReferenceList").append(item);}
+      $("studioFields").textContent=Object.entries(value.scene.fields||{}).map(([key,entry])=>`${key.replaceAll("_"," ")}: ${entry}`).join(" · ");
+      $("studioFileStep").hidden=!value.canImport;
+      $("studioReceipt").textContent=value.receipt?`Select exactly ${value.receipt.filename}${value.receipt.size?" ("+value.receipt.size+" bytes)":""}. Studio will decode the file and keep it pending creator review.`:"Use this job's existing FlowPilot queue Download action first. A generated status without a verified downloaded file is not importable.";
+      $("studioApprovalState").textContent=value.status==="imported_pending_review"?"Image imported into the existing Studio scene. Creator visual approval is still required.":"A completed generation is never approved artwork. Preview and approve or reject it in Studio.";
+    }
+    $("studioGenerateOnce").disabled=!value.canGenerate||!$("studioGenerationConsent").checked;
+  }
+  async function invoke(type,data={}){if(demo)throw Error("Install or reload the adapted FlowPilot extension to pair with Studio.");return panel.api(type,data);}
+  async function refresh(){if(polling||stopped||demo)return;polling=true;try{render(await invoke("STUDIO_POLL"));}catch(error){$("studioBridgeStatus").textContent=error.message;$("studioGenerateOnce").disabled=true;}finally{polling=false;}}
+  function action(id,handler){$(id).addEventListener("click",async()=>{const button=$(id);button.disabled=true;try{await handler();}catch(error){panel.notice(error.message,true);}finally{button.disabled=false;if(current)$("studioGenerateOnce").disabled=!current.canGenerate||!$("studioGenerationConsent").checked;}});}
+  action("studioPair",async()=>{
+    if(demo)throw Error("Install or reload the adapted FlowPilot extension first.");
+    const code=$("studioPairCode").value;
+    if(!code.trim())throw Error("Enter the pairing code shown in Studio.");
+    // Optional localhost access is requested only during this deliberate creator click.
+    if(!await chrome.permissions.request({origins:["http://127.0.0.1:3457/*"]}))throw Error("Local Studio permission was not granted.");
+    render(await invoke("STUDIO_PAIR",{code}));$("studioPairCode").value="";await refresh();
+  });
+  action("studioRefresh",refresh);
+  action("studioDisconnect",async()=>{render(await invoke("STUDIO_DISCONNECT"));$("studioGenerationConsent").checked=false;});
+  $("studioGenerationConsent").addEventListener("change",()=>{$("studioGenerateOnce").disabled=!current?.canGenerate||!$("studioGenerationConsent").checked;});
+  action("studioGenerateOnce",async()=>{
+    if(!current?.canGenerate||!$("studioGenerationConsent").checked)throw Error("Personally authorize the current single scene first.");
+    render(await invoke("STUDIO_GENERATE",{studioJobId:current.studioJobId}));$("studioGenerationConsent").checked=false;await panel.refresh();
+  });
+  $("studioImportFile").addEventListener("change",async event=>{
+    const file=event.target.files[0];if(!file)return;
+    try{
+      if(!current?.canImport)throw Error("A verified completed download for the current Studio scene is required.");
+      if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>30*1024*1024)throw Error("Use this job's PNG, JPEG or WebP up to 30 MB.");
+      if(file.name!==current.receipt.filename||current.receipt.size&&file.size!==current.receipt.size)throw Error("Select the exact filename and known size shown in this job's download receipt.");
+      const bytes=new Uint8Array(await file.arrayBuffer());let binary="";for(let offset=0;offset<bytes.length;offset+=32768)binary+=String.fromCharCode(...bytes.subarray(offset,offset+32768));
+      await invoke("STUDIO_IMPORT",{studioJobId:current.studioJobId,filename:file.name,type:file.type,size:file.size,base64:btoa(binary)});panel.notice("Imported into Studio. Inspect the original image there and complete creator visual approval.");await refresh();
+    }catch(error){panel.notice(error.message,true);}finally{event.target.value="";}
+  });
+  window.addEventListener("beforeunload",()=>{stopped=true;clearInterval(interval);});
+  const interval=setInterval(refresh,5000);refresh();
+})();
