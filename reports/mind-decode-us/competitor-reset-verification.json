@@ -1,0 +1,237 @@
+{
+  "verifiedAt": "2026-10-28T16:17:30.518Z",
+  "generationId": "mind_decode_four_2026_10_28",
+  "reset": {
+    "generationId": "mind_decode_four_2026_10_28",
+    "createdAt": "2026-10-28T12:52:26.285Z",
+    "oldReferencesRemoved": 4,
+    "oldCreativeLessonsRemoved": 1,
+    "oldRecommendationContextsInvalidated": 24,
+    "activeChannels": 4,
+    "protectedBeforeHash": "c4127c25082f7e206dc518006d7c5fbadca14f3d0cac476a9849af45cb696028",
+    "protectedAfterHash": "c4127c25082f7e206dc518006d7c5fbadca14f3d0cac476a9849af45cb696028",
+    "foreignKeyViolationsBefore": 0,
+    "foreignKeyViolationsAfter": 0
+  },
+  "protectedHistory": {
+    "hashBefore": "9a0e033baba13fb7e24b6a25ad5632921599d9f59b9b809d66c7f84c98335446",
+    "hashAfter": "9a0e033baba13fb7e24b6a25ad5632921599d9f59b9b809d66c7f84c98335446",
+    "identical": true,
+    "publicVideoReferences": 4,
+    "productions": 1,
+    "scenes": 5,
+    "canonicalProfileRevision": 2
+  },
+  "channels": [
+    {
+      "name": "Psych Signal",
+      "handle": "PsychSignalHQ",
+      "channelId": "UCTX8fhYG-rNT2Ur39kme2JA",
+      "approvedSource": "https://www.youtube.com/@PsychSignalHQ",
+      "role": "Curiosity, specific micro-behaviors, surprising questions and philosophical psychology",
+      "priority": 2,
+      "discovered": 10,
+      "sampled": 10,
+      "retrievedAt": "2026-10-28T12:54:54.723Z",
+      "exactPublicCounters": 1,
+      "watchMetadataErrors": 9,
+      "coverage": {
+        "METADATA_INSPECTED": 10,
+        "THUMBNAIL_VISUALLY_INSPECTED": 3,
+        "VIDEO_VISUALLY_REVIEWED": 3,
+        "AUDIO_NARRATION_REVIEWED": 0,
+        "SCRIPT_STRUCTURE_REVIEWED": 3,
+        "CREATIVE_LESSON_VERIFIED": 1
+      }
+    },
+    {
+      "name": "Psych2Go",
+      "handle": "Psych2go",
+      "channelId": "UCkJEpR7JmS36tajD34Gp4VA",
+      "approvedSource": "https://www.youtube.com/@Psych2go",
+      "role": "Emotional relatability, accessible psychology, character expression and narration tone",
+      "priority": 2,
+      "discovered": 30,
+      "sampled": 21,
+      "retrievedAt": "2026-10-28T12:54:59.067Z",
+      "exactPublicCounters": 0,
+      "watchMetadataErrors": 21,
+      "coverage": {
+        "METADATA_INSPECTED": 21,
+        "THUMBNAIL_VISUALLY_INSPECTED": 3,
+        "VIDEO_VISUALLY_REVIEWED": 3,
+        "AUDIO_NARRATION_REVIEWED": 0,
+        "SCRIPT_STRUCTURE_REVIEWED": 1,
+        "CREATIVE_LESSON_VERIFIED": 1
+      }
+    },
+    {
+      "name": "Ink Explainer",
+      "handle": "Inkexplainer96",
+      "channelId": "UCpgrEMx8diLrw7YNQ6r3uUw",
+      "approvedSource": "https://www.youtube.com/@Inkexplainer96",
+      "role": "Primary Creative Benchmark",
+      "priority": 1,
+      "discovered": 19,
+      "sampled": 18,
+      "retrievedAt": "2026-10-28T12:54:45.234Z",
+      "exactPublicCounters": 18,
+      "watchMetadataErrors": 0,
+      "coverage": {
+        "METADATA_INSPECTED": 18,
+        "THUMBNAIL_VISUALLY_INSPECTED": 5,
+        "VIDEO_VISUALLY_REVIEWED": 5,
+        "AUDIO_NARRATION_REVIEWED": 0,
+        "SCRIPT_STRUCTURE_REVIEWED": 4,
+        "CREATIVE_LESSON_VERIFIED": 2
+      }
+    },
+    {
+      "name": "PsychToons",
+      "handle": "PsychToonsHQ",
+      "channelId": "UC7ogBsKt4AoJBu8bObb0QiA",
+      "approvedSource": "https://www.youtube.com/@PsychToonsHQ",
+      "role": "Psychology topics, curiosity, explanatory framing and packaging",
+      "priority": 2,
+      "discovered": 30,
+      "sampled": 22,
+      "retrievedAt": "2026-10-28T12:54:52.041Z",
+      "exactPublicCounters": 19,
+      "watchMetadataErrors": 3,
+      "coverage": {
+        "METADATA_INSPECTED": 22,
+        "THUMBNAIL_VISUALLY_INSPECTED": 3,
+        "VIDEO_VISUALLY_REVIEWED": 3,
+        "AUDIO_NARRATION_REVIEWED": 0,
+        "SCRIPT_STRUCTURE_REVIEWED": 3,
+        "CREATIVE_LESSON_VERIFIED": 1
+      }
+    }
+  ],
+  "coverage": {
+    "discovered": 89,
+    "sampled": 71,
+    "thumbnails": 14,
+    "videoFrameSamples": 14,
+    "captionExcerptSamples": 11,
+    "fullWatches": 0,
+    "audioReviews": 0,
+    "scope": "Dated sampled decoded normal YouTube playback frames and thumbnails; selected auto-caption excerpts. No full watches, audio listening, measured edit timing or causal performance finding."
+  },
+  "learning": {
+    "newHypotheses": 5,
+    "pendingHumanApproval": 5,
+    "oldLessonRemoved": true,
+    "oldContextsInvalidated": 24,
+    "approvedOnlyScriptGeneration": true
+  },
+  "recommendations": [
+    {
+      "id": "idea_6332149ce49a1c6fcc9303ff",
+      "key": "birch_problem",
+      "title": "The Tree That Refused to Be Glue",
+      "pillars": [
+        "human_history_evolution",
+        "science_human_nature"
+      ],
+      "mode": "evidence_grounded_reconstruction",
+      "lessonIds": [
+        "learning_1793202827019_efm2po",
+        "learning_1793202827031_vhwiwj"
+      ],
+      "scholarlySources": [
+        {
+          "title": "Production method of the Königsaue birch tar documents cumulative culture in Neanderthals",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10202989/",
+          "inspectionMethod": "Primary full-text abstract, introduction, methods/discussion passages reviewed through PMC."
+        }
+      ]
+    },
+    {
+      "id": "idea_eb7ea2bf6a06e71b7b366cc3",
+      "key": "orange_reminder",
+      "title": "The Orange Tag That Remembered for Mina",
+      "pillars": [
+        "psychology_behavior",
+        "science_human_nature"
+      ],
+      "mode": "fictional_everyday",
+      "lessonIds": [
+        "learning_1793202827055_0nkpdm",
+        "learning_1793202827069_lgstod"
+      ],
+      "scholarlySources": [
+        {
+          "title": "Framing cognitive offloading in terms of gains or losses: achieving a more optimal use of reminders",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9288568/",
+          "inspectionMethod": "Primary abstract and indexed experiment passages reviewed; full PMC access challenged by browser checks."
+        }
+      ]
+    },
+    {
+      "id": "idea_10a025441cd7beace30034ad",
+      "key": "footprint_question",
+      "title": "The Footstep That Outlasted the Walker",
+      "pillars": [
+        "human_history_evolution",
+        "science_human_nature"
+      ],
+      "mode": "scientific_explainer",
+      "lessonIds": [
+        "learning_1793202827042_rhzas"
+      ],
+      "scholarlySources": [
+        {
+          "title": "Independent age estimates resolve the controversy of ancient human footprints at White Sands",
+          "url": "https://pubs.usgs.gov/publication/70249447",
+          "inspectionMethod": "Primary USGS publication record and research-team summaries reviewed; full Science manuscript not inspected."
+        }
+      ]
+    }
+  ],
+  "visualBibleVersion": "mind_decode_original_visual_v1",
+  "storyboard": {
+    "topic": "The Tree That Refused to Be Glue",
+    "beats": 6,
+    "plannedStorySeconds": 153,
+    "plannedTotalSeconds": 177,
+    "manualFlow": true,
+    "originality": "New character proposal, prop system, setting and composition; no competitor media or script reused",
+    "humanApproval": "pending"
+  },
+  "verification": {
+    "lint": "passed",
+    "systemSuitesPassed": 54,
+    "systemSuitesFailed": 0,
+    "focusedResetChecks": 19,
+    "desktopChecksPassed": 7,
+    "desktopChecks": [
+      "Exactly four approved immutable channel identities; five fresh pending hypotheses; old rain lesson absent from active API.",
+      "Three original source-traced provisional recommendations; none of the prior editorial cards is active.",
+      "Select/Review and saved real-consumer storyboard preview show six practical Flow beats, exact new lesson IDs, original characters/props and pending human approval; reload preserves the preview.",
+      "Comparative desktop view highlights Ink, roles, priorities, freshness, partial coverage, errors and five explicit human-approval controls.",
+      "Catalog and per-video drill-down expose actual thumbnail/frame/caption scope, timestamp links, audio unknowns and creator correction controls.",
+      "Existing five-scene Manual Flow copy/upload controls and production remain intact.",
+      "Setup Mode rejects production; no queued/running jobs, browser errors or changes to first-party history, profile revisions, production or scenes."
+    ],
+    "browserErrors": [],
+    "restartPersistence": true,
+    "firstPartyHistoryPreserved": true,
+    "foreignKeyViolations": 0
+  },
+  "externalActions": {
+    "paidModelCalls": 0,
+    "vidIQSpend": 0,
+    "youtubeWrites": 0,
+    "productionEpisodes": 0,
+    "flowOperations": 0,
+    "protectedFootageDownloads": 0,
+    "competitorArtworkInOutput": false,
+    "setupMode": true
+  },
+  "sourcePreservation": {
+    "privateRepository": "https://github.com/bilalsatti12/youtube.git",
+    "branch": "dev/inside-the-pattern",
+    "runtimeDatabaseMediaCredentialsLogsExcluded": true
+  }
+}

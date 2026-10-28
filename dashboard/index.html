@@ -93,6 +93,7 @@
         <div class="section-intro"><div><p class="eyebrow">RESEARCH & CREATIVE MEMORY</p><h2>Competitor desk</h2><p>Track public references, record what you actually inspected, and turn observations into original storytelling choices.</p></div><button id="add-reference-button" class="button primary">＋ Add competitor / video</button></div>
         <article class="panel channel-evidence-panel"><div class="panel-heading"><div><p class="eyebrow">FIRST-PARTY CHANNEL CONTEXT</p><h2>Our published channel</h2></div><button id="refresh-channel-evidence" class="button secondary">Refresh public metadata</button></div><div id="channel-evidence" aria-live="polite">Loading saved channel evidence…</div></article>
         <div id="research-coverage" class="coverage-grid" aria-live="polite"></div>
+        <article id="competitor-comparison" class="panel hidden" aria-live="polite"></article>
         <p class="callout">Metadata retrieval does not watch a video. Inspection states are recorded separately. Categories reflect your editorial judgment; private analytics and current demand are unavailable.</p>
         <div class="panel-heading"><h2>Tracked references</h2><label>Show <select id="reference-filter"><option value="active">Active references</option><option value="archived">Archived references</option><option value="all">All references</option></select></label></div>
         <div id="reference-list" class="reference-grid"><p class="empty">Loading references…</p></div>
@@ -346,6 +347,7 @@
   </dialog>
 
   <dialog id="reference-dialog" class="dialog content-dialog"><div id="reference-detail"></div></dialog>
+  <script src="/competitor-research.js" defer></script>
   <script src="/intelligence.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/enhance.js" defer></script>

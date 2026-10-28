@@ -531,6 +531,12 @@ class YouTubeAutomationAgent {
     this.app.patch('/api/references/:id', protect, intelligenceRoute((service, req) => service.updateReference(req.params.id, req.body)));
     this.app.post('/api/references/:id/metadata', protect, intelligenceRoute((service, req) => service.inspectMetadata(req.params.id)));
     this.app.post('/api/references/:id/feed', protect, intelligenceRoute((service, req) => service.refreshReferenceFeed(req.params.id)));
+    this.app.post('/api/references/:id/research', protect, intelligenceRoute(async (service, req) => {
+      await service.research.refresh(await service.getReference(req.params.id));
+      return service.getReference(req.params.id);
+    }));
+    this.app.post('/api/references/:id/videos/:videoId/reviews', protect, intelligenceRoute(async (service, req) => service.research.recordReview(await service.getReference(req.params.id), { ...req.body, videoId: req.params.videoId })));
+    this.app.post('/api/references/:id/videos/:videoId/lessons', protect, intelligenceRoute(async (service, req) => service.research.saveLesson(await service.getReference(req.params.id), req.params.videoId, req.body)));
     this.app.post('/api/references/:id/review', protect, intelligenceRoute((service, req) => service.recordReview(req.params.id, req.body)));
     this.app.post('/api/references/:id/lessons', protect, intelligenceRoute((service, req) => service.saveLesson(req.params.id, req.body)));
     this.app.get('/api/recommendations/:id/review', intelligenceRoute((service, req) => service.reviewRecommendation(req.params.id)));

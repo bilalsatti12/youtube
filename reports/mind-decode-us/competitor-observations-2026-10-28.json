@@ -1,0 +1,912 @@
+{
+  "generationId": "mind_decode_four_2026_10_28",
+  "recordedAt": "2026-10-28T15:51:29.897Z",
+  "policy": "Actual sampled normal YouTube playback and public thumbnail inspection. No competitor footage, artwork or transcript text is included. No full-watch, audio-listening or performance-causality claim.",
+  "reviews": [
+    {
+      "handle": "Inkexplainer96",
+      "videoId": "49_Ph2q6uIM",
+      "observedAt": "2026-10-28",
+      "observationTimePrecision": "day",
+      "method": "normal_youtube_playback",
+      "scope": "Selected decoded frames and public thumbnail; opening/middle/ending auto-caption excerpts only; not a full watch",
+      "states": [
+        "THUMBNAIL_VISUALLY_INSPECTED",
+        "VIDEO_VISUALLY_REVIEWED",
+        "SCRIPT_STRUCTURE_REVIEWED"
+      ],
+      "moments": [
+        {
+          "seconds": 45,
+          "observation": "A sparse white frame isolates a gesturing stick figure."
+        },
+        {
+          "seconds": 201,
+          "observation": "A running antelope, ground marks and motion strokes make physical action legible."
+        },
+        {
+          "seconds": 470,
+          "observation": "A reclining figure sits beside a warm fire against a dark star field."
+        }
+      ],
+      "thumbnailObservation": "Large relaxed figure in the foreground, small camp activity in depth, bright blue sky and two large yellow words. The image supplies an activity contrast rather than simply repeating the full title.",
+      "observation": "Specific visual observations are listed at the sampled timestamps below; no uninspected intervals are implied.",
+      "fullVideoWatched": false,
+      "transcriptHash": "d90c925654a8c894d6755f174e8f9323b82a308523e2a9573130995976b0f8ee",
+      "scriptObservation": "Sampled captions connect a familiar modern routine to a historical question and return to that routine at the ending. Numerical and universal claims are unverified; do not inherit them.",
+      "dimensions": {
+        "topic": {
+          "basis": "public title and sampled material",
+          "status": "partial"
+        },
+        "title": {
+          "basis": "public metadata; curiosity phrasing inspected",
+          "status": "inspected"
+        },
+        "thumbnail": {
+          "status": "visually inspected",
+          "observation": "Large relaxed figure in the foreground, small camp activity in depth, bright blue sky and two large yellow words. The image supplies an activity contrast rather than simply repeating the full title."
+        },
+        "opening": {
+          "status": "not visually reviewed"
+        },
+        "story": {
+          "status": "sampled caption structure; incomplete"
+        },
+        "characters": {
+          "status": "sampled visual evidence; see timestamped moments"
+        },
+        "environments": {
+          "status": "sampled visual evidence only"
+        },
+        "sceneDirection": {
+          "status": "sampled composition only",
+          "unknowns": "Shot duration, movement and transition timing not measured"
+        },
+        "audio": {
+          "status": "blocked",
+          "reason": "Playback audio was not available to the assistant for listening; captions do not earn audio review"
+        },
+        "accuracy": {
+          "status": "unverified",
+          "reason": "Competitor claims are not factual authority; independent scholarly verification required"
+        }
+      }
+    },
+    {
+      "handle": "Inkexplainer96",
+      "videoId": "6TzPQ0046lw",
+      "observedAt": "2026-10-28",
+      "observationTimePrecision": "day",
+      "method": "normal_youtube_playback",
+      "scope": "Selected decoded frames and public thumbnail; opening/middle/ending auto-caption excerpts only; not a full watch",
+      "states": [
+        "THUMBNAIL_VISUALLY_INSPECTED",
+        "VIDEO_VISUALLY_REVIEWED",
+        "SCRIPT_STRUCTURE_REVIEWED"
+      ],
+      "moments": [
+        {
+          "seconds": 0,
+          "observation": "A flushed illustrated figure lies in a detailed bed with a cold cloth, bottles and a glass nearby."
+        },
+        {
+          "seconds": 71,
+          "observation": "Several stylized cultural figures share a sparse white comparison frame."
+        },
+        {
+          "seconds": 144,
+          "observation": "A strained figure uses a stick near a shelter; a bound lower leg and body angle communicate difficulty."
+        }
+      ],
+      "thumbnailObservation": "Small worried figure in a dark cave surrounded by bones; high-contrast yellow first-person text creates emotional stakes.",
+      "observation": "Specific visual observations are listed at the sampled timestamps below; no uninspected intervals are implied.",
+      "fullVideoWatched": false,
+      "transcriptHash": "43fd3af9edcc4be460785bc58ec24707a48692e7a0acc2420a5dca48104ab9bd",
+      "scriptObservation": "Opening captions contrast familiar modern illness routines with earlier uncertainty; selected middle/ending passages broaden the historical discussion. Medical and historical assertions were not fact-checked here.",
+      "dimensions": {
+        "topic": {
+          "basis": "public title and sampled material",
+          "status": "partial"
+        },
+        "title": {
+          "basis": "public metadata; curiosity phrasing inspected",
+          "status": "inspected"
+        },
+        "thumbnail": {
+          "status": "visually inspected",
+          "observation": "Small worried figure in a dark cave surrounded by bones; high-contrast yellow first-person text creates emotional stakes."
+        },
+        "opening": {
+          "status": "sampled opening frame"
+        },
+        "story": {
+          "status": "sampled caption structure; incomplete"
+        },
+        "characters": {
+          "status": "sampled visual evidence; see timestamped moments"
+        },
+        "environments": {
+          "status": "sampled visual evidence only"
+        },
+        "sceneDirection": {
+          "status": "sampled composition only",
+          "unknowns": "Shot duration, movement and transition timing not measured"
+        },
+        "audio": {
+          "status": "blocked",
+          "reason": "Playback audio was not available to the assistant for listening; captions do not earn audio review"
+        },
+        "accuracy": {
+          "status": "unverified",
+          "reason": "Competitor claims are not factual authority; independent scholarly verification required"
+        }
+      }
+    },
+    {
+      "handle": "Inkexplainer96",
+      "videoId": "19Fi4_5ptrc",
+      "observedAt": "2026-10-28",
+      "observationTimePrecision": "day",
+      "method": "normal_youtube_playback",
+      "scope": "Selected decoded frames and public thumbnail; opening/middle/ending auto-caption excerpts only; not a full watch",
+      "states": [
+        "THUMBNAIL_VISUALLY_INSPECTED",
+        "VIDEO_VISUALLY_REVIEWED",
+        "SCRIPT_STRUCTURE_REVIEWED"
+      ],
+      "moments": [
+        {
+          "seconds": 0,
+          "observation": "A modern stick figure stands under a streetlamp at night."
+        },
+        {
+          "seconds": 92,
+          "observation": "A close-up skull drawing uses arrows to isolate two holes."
+        },
+        {
+          "seconds": 313,
+          "observation": "An illustrated investigator holds a bone at a desk with other specimens and a lamp."
+        }
+      ],
+      "thumbnailObservation": "A very large predator occupies the right foreground; smaller frightened humans and a fire sit deeper inside a cave. Two yellow words supply a question.",
+      "observation": "Specific visual observations are listed at the sampled timestamps below; no uninspected intervals are implied.",
+      "fullVideoWatched": false,
+      "transcriptHash": "5e78d322d0ad7109f54fd910e96b211836491b72e8052c356e3fbd099073c123",
+      "scriptObservation": "Selected captions move from a familiar safe night to a historical threat and later return to safety. Sampled explanatory scenes alternate with evidence details. Claimed dates and causality need independent checking.",
+      "dimensions": {
+        "topic": {
+          "basis": "public title and sampled material",
+          "status": "partial"
+        },
+        "title": {
+          "basis": "public metadata; curiosity phrasing inspected",
+          "status": "inspected"
+        },
+        "thumbnail": {
+          "status": "visually inspected",
+          "observation": "A very large predator occupies the right foreground; smaller frightened humans and a fire sit deeper inside a cave. Two yellow words supply a question."
+        },
+        "opening": {
+          "status": "sampled opening frame"
+        },
+        "story": {
+          "status": "sampled caption structure; incomplete"
+        },
+        "characters": {
+          "status": "sampled visual evidence; see timestamped moments"
+        },
+        "environments": {
+          "status": "sampled visual evidence only"
+        },
+        "sceneDirection": {
+          "status": "sampled composition only",
+          "unknowns": "Shot duration, movement and transition timing not measured"
+        },
+        "audio": {
+          "status": "blocked",
+          "reason": "Playback audio was not available to the assistant for listening; captions do not earn audio review"
+        },
+        "accuracy": {
+          "status": "unverified",
+          "reason": "Competitor claims are not factual authority; independent scholarly verification required"
+        }
+      }
+    },
+    {
+      "handle": "Inkexplainer96",
+      "videoId": "0WtFuiHn2-g",
+      "observedAt": "2026-10-28",
+      "observationTimePrecision": "day",
+      "method": "normal_youtube_playback",
+      "scope": "Selected decoded frames and public thumbnail; opening/middle/ending auto-caption excerpts only; not a full watch",
+      "states": [
+        "THUMBNAIL_VISUALLY_INSPECTED",
+        "VIDEO_VISUALLY_REVIEWED",
+        "SCRIPT_STRUCTURE_REVIEWED"
+      ],
+      "moments": [
+        {
+          "seconds": 0,
+          "observation": "An illustrated globe appears against a dark space background."
+        },
+        {
+          "seconds": 230,
+          "observation": "A sparse conceptual cloud and directional arrows replace a detailed environment for explanation."
+        }
+      ],
+      "thumbnailObservation": "Large foreground historical figure, distant opposing group and architecture; short yellow question text. Similar broad packaging also occurs on higher-view examples, so it does not establish a performance cause.",
+      "observation": "Specific visual observations are listed at the sampled timestamps below; no uninspected intervals are implied.",
+      "fullVideoWatched": false,
+      "transcriptHash": "694eeea09b6b2d820d6353f3cb8291730b30e3a9c838db5ad73687f24d71577f",
+      "scriptObservation": "Opening and ending caption excerpts form a thematic return; a middle excerpt introduces an external demonstration. Statistics and historical claims remain unverified and are not adopted.",
+      "dimensions": {
+        "topic": {
+          "basis": "public title and sampled material",
+          "status": "partial"
+        },
+        "title": {
+          "basis": "public metadata; curiosity phrasing inspected",
+          "status": "inspected"
+        },
+        "thumbnail": {
+          "status": "visually inspected",
+          "observation": "Large foreground historical figure, distant opposing group and architecture; short yellow question text. Similar broad packaging also occurs on higher-view examples, so it does not establish a performance cause."
+        },
+        "opening": {
+          "status": "sampled opening frame"
+        },
+        "story": {
+          "status": "sampled caption structure; incomplete"
+        },
+        "characters": {
+          "status": "sampled visual evidence; see timestamped moments"
+        },
+        "environments": {
+          "status": "sampled visual evidence only"
+        },
+        "sceneDirection": {
+          "status": "sampled composition only",
+          "unknowns": "Shot duration, movement and transition timing not measured"
+        },
+        "audio": {
+          "status": "blocked",
+          "reason": "Playback audio was not available to the assistant for listening; captions do not earn audio review"
+        },
+        "accuracy": {
+          "status": "unverified",
+          "reason": "Competitor claims are not factual authority; independent scholarly verification required"
+        }
+      }
+    },
+    {
+      "handle": "Inkexplainer96",
+      "videoId": "LIwUH_R6oJY",
+      "observedAt": "2026-10-28",
+      "observationTimePrecision": "day",
+      "method": "normal_youtube_playback",
+      "scope": "Selected decoded frames and public thumbnail; no script-structure review; not a full watch",
+      "states": [
+        "THUMBNAIL_VISUALLY_INSPECTED",
+        "VIDEO_VISUALLY_REVIEWED"
+      ],
+      "moments": [
+        {
+          "seconds": 0,
+          "observation": "Two stick figures and a small cat interact in a simple room; one kneels and one holds a notebook."
+        },
+        {
+          "seconds": 255,
+          "observation": "A more detailed illustrated leopard and small primate appear in layered grass at sunset."
+        }
+      ],
+      "thumbnailObservation": "Several animals bend toward a very small central human child; the scale relationship and inward gaze guide the eye. Mixed detailed animals and a simplified human are visible.",
+      "observation": "Specific visual observations are listed at the sampled timestamps below; no uninspected intervals are implied.",
+      "fullVideoWatched": false,
+      "transcriptHash": null,
+      "scriptObservation": null,
+      "dimensions": {
+        "topic": {
+          "basis": "public title and sampled material",
+          "status": "partial"
+        },
+        "title": {
+          "basis": "public metadata; curiosity phrasing inspected",
+          "status": "inspected"
+        },
+        "thumbnail": {
+          "status": "visually inspected",
+          "observation": "Several animals bend toward a very small central human child; the scale relationship and inward gaze guide the eye. Mixed detailed animals and a simplified human are visible."
+        },
+        "opening": {
+          "status": "sampled opening frame"
+        },
+        "story": {
+          "status": "unknown outside sampled frames"
+        },
+        "characters": {
+          "status": "sampled visual evidence; see timestamped moments"
+        },
+        "environments": {
+          "status": "sampled visual evidence only"
+        },
+        "sceneDirection": {
+          "status": "sampled composition only",
+          "unknowns": "Shot duration, movement and transition timing not measured"
+        },
+        "audio": {
+          "status": "blocked",
+          "reason": "Playback audio was not available to the assistant for listening; captions do not earn audio review"
+        },
+        "accuracy": {
+          "status": "unverified",
+          "reason": "Competitor claims are not factual authority; independent scholarly verification required"
+        }
+      }
+    },
+    {
+      "handle": "PsychToonsHQ",
+      "videoId": "AACwyjlk8ko",
+      "observedAt": "2026-10-28",
+      "observationTimePrecision": "day",
+      "method": "normal_youtube_playback",
+      "scope": "Selected decoded frames and public thumbnail; opening/middle/ending auto-caption excerpts only; not a full watch",
+      "states": [
+        "THUMBNAIL_VISUALLY_INSPECTED",
+        "VIDEO_VISUALLY_REVIEWED",
+        "SCRIPT_STRUCTURE_REVIEWED"
+      ],
+      "moments": [
+        {
+          "seconds": 0,
+          "observation": "A sparse stick figure faces a worn machine with visible dials and switches."
+        },
+        {
+          "seconds": 279,
+          "observation": "A low close-up isolates a gap under one table leg; the physical mismatch is the explanatory focus."
+        }
+      ],
+      "thumbnailObservation": "A figure works beside an open appliance on a white background; a short black/red headline and arrow point to the visible action.",
+      "observation": "Specific visual observations are listed at the sampled timestamps below; no uninspected intervals are implied.",
+      "fullVideoWatched": false,
+      "transcriptHash": "737c01e43a732aaf6f6be1b8dff66385b6d8214bef7ed6dec5788e0932a101f9",
+      "scriptObservation": "Opening caption examples name concrete malfunctioning objects before the explanation. Selected middle passages return to fear and inspection actions; the ending adds a conventional subscription request. Claims of universal ability are not adopted.",
+      "dimensions": {
+        "topic": {
+          "basis": "public title and sampled material",
+          "status": "partial"
+        },
+        "title": {
+          "basis": "public metadata; curiosity phrasing inspected",
+          "status": "inspected"
+        },
+        "thumbnail": {
+          "status": "visually inspected",
+          "observation": "A figure works beside an open appliance on a white background; a short black/red headline and arrow point to the visible action."
+        },
+        "opening": {
+          "status": "sampled opening frame"
+        },
+        "story": {
+          "status": "sampled caption structure; incomplete"
+        },
+        "characters": {
+          "status": "sampled visual evidence; see timestamped moments"
+        },
+        "environments": {
+          "status": "sampled visual evidence only"
+        },
+        "sceneDirection": {
+          "status": "sampled composition only",
+          "unknowns": "Shot duration, movement and transition timing not measured"
+        },
+        "audio": {
+          "status": "blocked",
+          "reason": "Playback audio was not available to the assistant for listening; captions do not earn audio review"
+        },
+        "accuracy": {
+          "status": "unverified",
+          "reason": "Competitor claims are not factual authority; independent scholarly verification required"
+        }
+      }
+    },
+    {
+      "handle": "PsychToonsHQ",
+      "videoId": "YteFqslM4HE",
+      "observedAt": "2026-10-28",
+      "observationTimePrecision": "day",
+      "method": "normal_youtube_playback",
+      "scope": "Selected decoded frames and public thumbnail; opening/middle/ending auto-caption excerpts only; not a full watch",
+      "states": [
+        "THUMBNAIL_VISUALLY_INSPECTED",
+        "VIDEO_VISUALLY_REVIEWED",
+        "SCRIPT_STRUCTURE_REVIEWED"
+      ],
+      "moments": [
+        {
+          "seconds": 0,
+          "observation": "Two simple figures occupy a sparse tan space; one walks away while the other watches."
+        },
+        {
+          "seconds": 275,
+          "observation": "Two differently posed figures and a question headline communicate a judgment about trust."
+        }
+      ],
+      "thumbnailObservation": "Two actors shake hands on a black background; one wears a visible smiling mask. White/red wording emphasizes a promise to the viewer.",
+      "observation": "Specific visual observations are listed at the sampled timestamps below; no uninspected intervals are implied.",
+      "fullVideoWatched": false,
+      "transcriptHash": "330473b45291879cab548de7370575ce5b8a376eeb28e8fbe202a48d17374ef1",
+      "scriptObservation": "Opening captions use everyday encounters; a selected middle passage introduces conditional behavior and the ending asks for another look. Instant mind-reading or personality certainty is not supported by this review.",
+      "dimensions": {
+        "topic": {
+          "basis": "public title and sampled material",
+          "status": "partial"
+        },
+        "title": {
+          "basis": "public metadata; curiosity phrasing inspected",
+          "status": "inspected"
+        },
+        "thumbnail": {
+          "status": "visually inspected",
+          "observation": "Two actors shake hands on a black background; one wears a visible smiling mask. White/red wording emphasizes a promise to the viewer."
+        },
+        "opening": {
+          "status": "sampled opening frame"
+        },
+        "story": {
+          "status": "sampled caption structure; incomplete"
+        },
+        "characters": {
+          "status": "sampled visual evidence; see timestamped moments"
+        },
+        "environments": {
+          "status": "sampled visual evidence only"
+        },
+        "sceneDirection": {
+          "status": "sampled composition only",
+          "unknowns": "Shot duration, movement and transition timing not measured"
+        },
+        "audio": {
+          "status": "blocked",
+          "reason": "Playback audio was not available to the assistant for listening; captions do not earn audio review"
+        },
+        "accuracy": {
+          "status": "unverified",
+          "reason": "Competitor claims are not factual authority; independent scholarly verification required"
+        }
+      }
+    },
+    {
+      "handle": "PsychToonsHQ",
+      "videoId": "nG5YzT-ohTM",
+      "observedAt": "2026-10-28",
+      "observationTimePrecision": "day",
+      "method": "normal_youtube_playback",
+      "scope": "Selected decoded frames and public thumbnail; opening/middle/ending auto-caption excerpts only; not a full watch",
+      "states": [
+        "THUMBNAIL_VISUALLY_INSPECTED",
+        "VIDEO_VISUALLY_REVIEWED",
+        "SCRIPT_STRUCTURE_REVIEWED"
+      ],
+      "moments": [
+        {
+          "seconds": 277,
+          "observation": "Three figures show contrasting crossed arms, raised fists and slumped posture in one sparse warm frame."
+        }
+      ],
+      "thumbnailObservation": "A distressed central figure sits between two pointing figures on white; a short black/red headline creates confrontation.",
+      "observation": "Specific visual observations are listed at the sampled timestamps below; no uninspected intervals are implied.",
+      "fullVideoWatched": false,
+      "transcriptHash": "dbb2ea003b4babe89c3b7cc96f7eab94274853b9b0d67ae39e9afd467690234f",
+      "scriptObservation": "Selected caption passages start with specific social moments, expand the explanation and end with an invitation to share/subscribe. No actual opening image was captured; the initial black loading frame is excluded.",
+      "dimensions": {
+        "topic": {
+          "basis": "public title and sampled material",
+          "status": "partial"
+        },
+        "title": {
+          "basis": "public metadata; curiosity phrasing inspected",
+          "status": "inspected"
+        },
+        "thumbnail": {
+          "status": "visually inspected",
+          "observation": "A distressed central figure sits between two pointing figures on white; a short black/red headline creates confrontation."
+        },
+        "opening": {
+          "status": "not visually reviewed"
+        },
+        "story": {
+          "status": "sampled caption structure; incomplete"
+        },
+        "characters": {
+          "status": "sampled visual evidence; see timestamped moments"
+        },
+        "environments": {
+          "status": "sampled visual evidence only"
+        },
+        "sceneDirection": {
+          "status": "sampled composition only",
+          "unknowns": "Shot duration, movement and transition timing not measured"
+        },
+        "audio": {
+          "status": "blocked",
+          "reason": "Playback audio was not available to the assistant for listening; captions do not earn audio review"
+        },
+        "accuracy": {
+          "status": "unverified",
+          "reason": "Competitor claims are not factual authority; independent scholarly verification required"
+        }
+      }
+    },
+    {
+      "handle": "Psych2go",
+      "videoId": "2KAri3P0YE4",
+      "observedAt": "2026-10-28",
+      "observationTimePrecision": "day",
+      "method": "normal_youtube_playback",
+      "scope": "Selected decoded frames and public thumbnail; no script-structure review; not a full watch",
+      "states": [
+        "THUMBNAIL_VISUALLY_INSPECTED",
+        "VIDEO_VISUALLY_REVIEWED"
+      ],
+      "moments": [
+        {
+          "seconds": 87,
+          "observation": "A worried small white mascot sits opposite four colored emotion faces in a simple outdoor scene."
+        }
+      ],
+      "thumbnailObservation": "A downcast illustrated person appears between two short text fragments on a subdued gray background; expression and negative space carry the feeling.",
+      "observation": "Specific visual observations are listed at the sampled timestamps below; no uninspected intervals are implied.",
+      "fullVideoWatched": false,
+      "transcriptHash": null,
+      "scriptObservation": null,
+      "dimensions": {
+        "topic": {
+          "basis": "public title and sampled material",
+          "status": "partial"
+        },
+        "title": {
+          "basis": "public metadata; curiosity phrasing inspected",
+          "status": "inspected"
+        },
+        "thumbnail": {
+          "status": "visually inspected",
+          "observation": "A downcast illustrated person appears between two short text fragments on a subdued gray background; expression and negative space carry the feeling."
+        },
+        "opening": {
+          "status": "not visually reviewed"
+        },
+        "story": {
+          "status": "unknown outside sampled frames"
+        },
+        "characters": {
+          "status": "sampled visual evidence; see timestamped moments"
+        },
+        "environments": {
+          "status": "sampled visual evidence only"
+        },
+        "sceneDirection": {
+          "status": "sampled composition only",
+          "unknowns": "Shot duration, movement and transition timing not measured"
+        },
+        "audio": {
+          "status": "blocked",
+          "reason": "Playback audio was not available to the assistant for listening; captions do not earn audio review"
+        },
+        "accuracy": {
+          "status": "unverified",
+          "reason": "Competitor claims are not factual authority; independent scholarly verification required"
+        }
+      }
+    },
+    {
+      "handle": "Psych2go",
+      "videoId": "8pao38vriwg",
+      "observedAt": "2026-10-28",
+      "observationTimePrecision": "day",
+      "method": "normal_youtube_playback",
+      "scope": "Selected decoded frames and public thumbnail; opening/middle/ending auto-caption excerpts only; not a full watch",
+      "states": [
+        "THUMBNAIL_VISUALLY_INSPECTED",
+        "VIDEO_VISUALLY_REVIEWED",
+        "SCRIPT_STRUCTURE_REVIEWED"
+      ],
+      "moments": [
+        {
+          "seconds": 130,
+          "observation": "A very close crop of the white mascot’s face rests on an arm against a purple surface."
+        }
+      ],
+      "thumbnailObservation": "A large wide-eyed mascot looks at a phone on a dark red background; white/yellow wording occupies the other side. The leaf mascot and exact layout are not transferable assets.",
+      "observation": "Specific visual observations are listed at the sampled timestamps below; no uninspected intervals are implied.",
+      "fullVideoWatched": false,
+      "transcriptHash": "1dbac5c35957c6bca8c571f267eb24d3a8107731f36d7127f96b352c1d6d59b9",
+      "scriptObservation": "Selected caption passages include an organization introduction, everyday actions and a later membership invitation. No voice, music or pacing was heard; captions are not audio evidence.",
+      "dimensions": {
+        "topic": {
+          "basis": "public title and sampled material",
+          "status": "partial"
+        },
+        "title": {
+          "basis": "public metadata; curiosity phrasing inspected",
+          "status": "inspected"
+        },
+        "thumbnail": {
+          "status": "visually inspected",
+          "observation": "A large wide-eyed mascot looks at a phone on a dark red background; white/yellow wording occupies the other side. The leaf mascot and exact layout are not transferable assets."
+        },
+        "opening": {
+          "status": "not visually reviewed"
+        },
+        "story": {
+          "status": "sampled caption structure; incomplete"
+        },
+        "characters": {
+          "status": "sampled visual evidence; see timestamped moments"
+        },
+        "environments": {
+          "status": "sampled visual evidence only"
+        },
+        "sceneDirection": {
+          "status": "sampled composition only",
+          "unknowns": "Shot duration, movement and transition timing not measured"
+        },
+        "audio": {
+          "status": "blocked",
+          "reason": "Playback audio was not available to the assistant for listening; captions do not earn audio review"
+        },
+        "accuracy": {
+          "status": "unverified",
+          "reason": "Competitor claims are not factual authority; independent scholarly verification required"
+        }
+      }
+    },
+    {
+      "handle": "Psych2go",
+      "videoId": "tsDkpbAtZGE",
+      "observedAt": "2026-10-28",
+      "observationTimePrecision": "day",
+      "method": "normal_youtube_playback",
+      "scope": "Selected decoded frames and public thumbnail; no script-structure review; not a full watch",
+      "states": [
+        "THUMBNAIL_VISUALLY_INSPECTED",
+        "VIDEO_VISUALLY_REVIEWED"
+      ],
+      "moments": [
+        {
+          "seconds": 139,
+          "observation": "Two simplified figures shake hands; one has closed eyes and brows, the other is a plain gray silhouette on a colored blurred background."
+        }
+      ],
+      "thumbnailObservation": "A large colorful face dominates one side while a smaller mascot and thought imagery sit opposite it; short outlined text asks a visual question.",
+      "observation": "Specific visual observations are listed at the sampled timestamps below; no uninspected intervals are implied.",
+      "fullVideoWatched": false,
+      "transcriptHash": null,
+      "scriptObservation": null,
+      "dimensions": {
+        "topic": {
+          "basis": "public title and sampled material",
+          "status": "partial"
+        },
+        "title": {
+          "basis": "public metadata; curiosity phrasing inspected",
+          "status": "inspected"
+        },
+        "thumbnail": {
+          "status": "visually inspected",
+          "observation": "A large colorful face dominates one side while a smaller mascot and thought imagery sit opposite it; short outlined text asks a visual question."
+        },
+        "opening": {
+          "status": "not visually reviewed"
+        },
+        "story": {
+          "status": "unknown outside sampled frames"
+        },
+        "characters": {
+          "status": "sampled visual evidence; see timestamped moments"
+        },
+        "environments": {
+          "status": "sampled visual evidence only"
+        },
+        "sceneDirection": {
+          "status": "sampled composition only",
+          "unknowns": "Shot duration, movement and transition timing not measured"
+        },
+        "audio": {
+          "status": "blocked",
+          "reason": "Playback audio was not available to the assistant for listening; captions do not earn audio review"
+        },
+        "accuracy": {
+          "status": "unverified",
+          "reason": "Competitor claims are not factual authority; independent scholarly verification required"
+        }
+      }
+    },
+    {
+      "handle": "PsychSignalHQ",
+      "videoId": "mzHxZCDbQMY",
+      "observedAt": "2026-10-28",
+      "observationTimePrecision": "day",
+      "method": "normal_youtube_playback",
+      "scope": "Selected decoded frames and public thumbnail; opening/middle/ending auto-caption excerpts only; not a full watch",
+      "states": [
+        "THUMBNAIL_VISUALLY_INSPECTED",
+        "VIDEO_VISUALLY_REVIEWED",
+        "SCRIPT_STRUCTURE_REVIEWED"
+      ],
+      "moments": [
+        {
+          "seconds": 217,
+          "observation": "A sparse framed analogy shows a finish-line drawing below a large phrase about the last motion. The frame is decoded normal playback, not inferred from a thumbnail."
+        }
+      ],
+      "thumbnailObservation": "A person visibly pushes a chair into a warm detailed café; the headline is long. The action reads independently of the headline.",
+      "observation": "Specific visual observations are listed at the sampled timestamps below; no uninspected intervals are implied.",
+      "fullVideoWatched": false,
+      "transcriptHash": "ce9b6c781a2cee8c9e931f3f05daa95b958878b1c4e6b922bb63c804bf295956",
+      "scriptObservation": "Opening captions single out a small physical action and infer broad character traits. That personality inference is not verified. Transfer action specificity while rejecting diagnosis from one habit; selected later passages and ending repeat the theme.",
+      "dimensions": {
+        "topic": {
+          "basis": "public title and sampled material",
+          "status": "partial"
+        },
+        "title": {
+          "basis": "public metadata; curiosity phrasing inspected",
+          "status": "inspected"
+        },
+        "thumbnail": {
+          "status": "visually inspected",
+          "observation": "A person visibly pushes a chair into a warm detailed café; the headline is long. The action reads independently of the headline."
+        },
+        "opening": {
+          "status": "not visually reviewed"
+        },
+        "story": {
+          "status": "sampled caption structure; incomplete"
+        },
+        "characters": {
+          "status": "sampled visual evidence; see timestamped moments"
+        },
+        "environments": {
+          "status": "sampled visual evidence only"
+        },
+        "sceneDirection": {
+          "status": "sampled composition only",
+          "unknowns": "Shot duration, movement and transition timing not measured"
+        },
+        "audio": {
+          "status": "blocked",
+          "reason": "Playback audio was not available to the assistant for listening; captions do not earn audio review"
+        },
+        "accuracy": {
+          "status": "unverified",
+          "reason": "Competitor claims are not factual authority; independent scholarly verification required"
+        }
+      }
+    },
+    {
+      "handle": "PsychSignalHQ",
+      "videoId": "z78ZT68qmp8",
+      "observedAt": "2026-10-28",
+      "observationTimePrecision": "day",
+      "method": "normal_youtube_playback",
+      "scope": "Selected decoded frames and public thumbnail; opening/middle/ending auto-caption excerpts only; not a full watch",
+      "states": [
+        "THUMBNAIL_VISUALLY_INSPECTED",
+        "VIDEO_VISUALLY_REVIEWED",
+        "SCRIPT_STRUCTURE_REVIEWED"
+      ],
+      "moments": [
+        {
+          "seconds": 144,
+          "observation": "A simple gray-clothed stick figure reaches toward a small note beside a glass and used plate on a café table."
+        }
+      ],
+      "thumbnailObservation": "A simplified customer gestures toward a more detailed server offering a cup; warm room depth and the hand/prop interaction make the situation readable.",
+      "observation": "Specific visual observations are listed at the sampled timestamps below; no uninspected intervals are implied.",
+      "fullVideoWatched": false,
+      "transcriptHash": "75fe379f2e41c4bfd91e76717ec88798a8d696ee92c2745c5504d2a311d1e6cb",
+      "scriptObservation": "Opening caption excerpts promise effects from a familiar phrase; middle passages discuss close bonds and the ending asks for a remembered example. Claimed research effects require independent primary-source checks.",
+      "dimensions": {
+        "topic": {
+          "basis": "public title and sampled material",
+          "status": "partial"
+        },
+        "title": {
+          "basis": "public metadata; curiosity phrasing inspected",
+          "status": "inspected"
+        },
+        "thumbnail": {
+          "status": "visually inspected",
+          "observation": "A simplified customer gestures toward a more detailed server offering a cup; warm room depth and the hand/prop interaction make the situation readable."
+        },
+        "opening": {
+          "status": "not visually reviewed"
+        },
+        "story": {
+          "status": "sampled caption structure; incomplete"
+        },
+        "characters": {
+          "status": "sampled visual evidence; see timestamped moments"
+        },
+        "environments": {
+          "status": "sampled visual evidence only"
+        },
+        "sceneDirection": {
+          "status": "sampled composition only",
+          "unknowns": "Shot duration, movement and transition timing not measured"
+        },
+        "audio": {
+          "status": "blocked",
+          "reason": "Playback audio was not available to the assistant for listening; captions do not earn audio review"
+        },
+        "accuracy": {
+          "status": "unverified",
+          "reason": "Competitor claims are not factual authority; independent scholarly verification required"
+        }
+      }
+    },
+    {
+      "handle": "PsychSignalHQ",
+      "videoId": "5DD275glyN4",
+      "observedAt": "2026-10-28",
+      "observationTimePrecision": "day",
+      "method": "normal_youtube_playback",
+      "scope": "Selected decoded frames and public thumbnail; opening/middle/ending auto-caption excerpts only; not a full watch",
+      "states": [
+        "THUMBNAIL_VISUALLY_INSPECTED",
+        "VIDEO_VISUALLY_REVIEWED",
+        "SCRIPT_STRUCTURE_REVIEWED"
+      ],
+      "moments": [
+        {
+          "seconds": 150,
+          "observation": "A figure holds a small photo above a slot in a locked wooden box; a short phrase frames finality."
+        }
+      ],
+      "thumbnailObservation": "A torn banknote is isolated on black beneath a short white/red headline. The concrete broken object acts as a metaphor; no illustrated character appears.",
+      "observation": "Specific visual observations are listed at the sampled timestamps below; no uninspected intervals are implied.",
+      "fullVideoWatched": false,
+      "transcriptHash": "1515e5f9b180905a28ca271ad101d965f3289d53bc9dbfd1dcaa8d8474bcda56",
+      "scriptObservation": "Selected caption passages open with everyday choice questions, discuss an imagined alternative, and close with a star metaphor. Institutional authority in a title is not verification of a specific psychological claim.",
+      "dimensions": {
+        "topic": {
+          "basis": "public title and sampled material",
+          "status": "partial"
+        },
+        "title": {
+          "basis": "public metadata; curiosity phrasing inspected",
+          "status": "inspected"
+        },
+        "thumbnail": {
+          "status": "visually inspected",
+          "observation": "A torn banknote is isolated on black beneath a short white/red headline. The concrete broken object acts as a metaphor; no illustrated character appears."
+        },
+        "opening": {
+          "status": "not visually reviewed"
+        },
+        "story": {
+          "status": "sampled caption structure; incomplete"
+        },
+        "characters": {
+          "status": "sampled visual evidence; see timestamped moments"
+        },
+        "environments": {
+          "status": "sampled visual evidence only"
+        },
+        "sceneDirection": {
+          "status": "sampled composition only",
+          "unknowns": "Shot duration, movement and transition timing not measured"
+        },
+        "audio": {
+          "status": "blocked",
+          "reason": "Playback audio was not available to the assistant for listening; captions do not earn audio review"
+        },
+        "accuracy": {
+          "status": "unverified",
+          "reason": "Competitor claims are not factual authority; independent scholarly verification required"
+        }
+      }
+    }
+  ]
+}

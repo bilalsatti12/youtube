@@ -9,9 +9,13 @@ class ScriptWriterAgent {
     const decision = context.storyDecision || candidate?.storyDecision;
     const editorial = context.editorialMetadata || strategy.editorialMetadata || {};
     const usable = candidate && decision && !context.requiresReReview && (preview || candidate.creatorReview);
+    const pendingCreativeApproval = [...(decision?.appliedLessons || []), ...(candidate?.creativeInsights || [])].some(lesson => lesson.generationId && lesson.approvalStatus !== 'approved');
     return {
       topic: strategy.topic, language: context.language || 'English', profileRevision: context.profileRevision || null,
       previewOnly: preview, productionAuthorized: false,
+      pendingCreativeApproval, competitorGeneration: context.competitorGeneration || null,
+      originalVisualBible: context.originalVisualBible || null,
+      storyboardPlan: candidate?.storyboardPlan || null,
       contentPillars: candidate?.pillars || editorialPillars(strategy),
       narrativeMode: candidate?.narrativeMode || editorialNarrativeMode(strategy),
       editorialStrategyVersion: editorial.strategyVersion || 'legacy',
@@ -79,6 +83,7 @@ class ScriptWriterAgent {
       this.logger.info(`Generating script for: ${strategy.topic}`);
       strategy.scriptRequestContext = ScriptWriterAgent.prepareScriptRequest(strategy);
       strategy.visualPolicy = strategy.scriptRequestContext.visualPolicy;
+      if (strategy.scriptRequestContext.pendingCreativeApproval) throw new Error('New competitor hypotheses need creator approval before script generation; the storyboard preview remains available.');
       if (strategy.scriptRequestContext.narrativeMode !== 'fictional_everyday' && !strategy.scriptRequestContext.researchSources.length) {
         throw new Error('Historical/scientific script planning requires supplied scholarly sources; no script was created.');
       }

@@ -1,0 +1,76 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { Database } = require('../../database/db');
+const { ChannelIntelligenceService } = require('../../utils/channel-intelligence-service');
+const { ChannelLearningEngine } = require('../../utils/channel-learning-engine');
+const { ScriptWriterAgent } = require('../../agents/script-writer-agent');
+const { APPROVED_COMPETITORS, channelIdentity, catalogFromPage, comparison } = require('../../utils/competitor-research');
+
+async function testCompetitorReset() {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'competitor-reset-fixture-'));
+  const db = new Database(); db.dbPath = path.join(root, 'isolated.sqlite');
+  let checks = 0; const check = () => { checks++; };
+  try {
+    await db.initialize(); const service = new ChannelIntelligenceService(db); await service.initialize();
+    const old = await service.addReference({ url: 'https://www.youtube.com/@OldFixture', category: 'adjacent_visual' });
+    await service.saveLesson(old.id, { basis: 'CREATOR_NOTE', finding: 'ISOLATED OLD NOTE', application: 'Old fixture only', topic: 'old fixture', uncertainty: 'Not real inspection' });
+    const ownLesson = await db.saveLearningRecommendation({ fingerprint: 'first_party_fixture', category: 'creative_observation', title: 'FIRST-PARTY FIXTURE', rationale: 'Preserve unrelated own-channel evidence', evidence: { channelId: 'default', firstParty: true, sourceUrl: 'https://www.youtube.com/watch?v=FIRSTPARTY1' } });
+    await db.executeQuery("INSERT INTO content_ideas(id,topic,status,recommendation_key,planning_context) VALUES('old_card','Old fixture','reviewed','old_fingerprint','{}')");
+    await db.executeQuery("INSERT INTO productions(id,status) VALUES('preserved_fixture','draft')");
+    await db.setSetting('channel_public_evidence', JSON.stringify({ channelId: 'UC' + '9'.repeat(22), title: 'FIRST-PARTY FIXTURE', videos: [{ videoId: 'FIRSTPARTY1', publishedAt: '2026-01-01' }] }));
+    const firstParty = await db.getSetting('channel_public_evidence'), profile = await db.getChannelProfile();
+    const identities = APPROVED_COMPETITORS.map((ref, index) => ({ identityVerified: true, verifiedHandle: ref.handle, verifiedChannelId: 'UC' + String(index).repeat(22), title: ref.name, retrievedAt: '2026-10-28' }));
+    await assert.rejects(() => service.research.resetApprovedSet({ identities, generationId: 'fixture_generation', expectedReferenceIds: [] }), /changed/);
+    assert.equal((await service.listReferences()).length, 1); assert.equal((await new ChannelLearningEngine(db).getCreativeMemory()).length, 1); check();
+    await assert.rejects(() => service.research.resetApprovedSet({ identities: [identities[0], identities[0], ...identities.slice(2)], generationId: 'bad', expectedReferenceIds: [old.id] }), /distinct/); check();
+    const audit = await service.research.resetApprovedSet({ identities, generationId: 'fixture_generation', expectedReferenceIds: [old.id] });
+    assert.equal(audit.oldReferencesRemoved, 1); assert.equal(audit.oldCreativeLessonsRemoved, 1); assert.equal(audit.oldRecommendationContextsInvalidated, 1);
+    assert.equal(audit.protectedBeforeHash, audit.protectedAfterHash); assert.equal(audit.foreignKeyViolationsAfter, 0); check();
+    assert.equal(await db.getSetting('channel_public_evidence'), firstParty); assert.deepEqual(await db.getChannelProfile(), profile);
+    assert.ok(await db.getLearningRecommendation(ownLesson.id));
+    assert.equal((await db.getRow("SELECT COUNT(*) n FROM productions WHERE id='preserved_fixture'")).n, 1); check();
+    const invalidated = await db.getRow("SELECT * FROM content_ideas WHERE id='old_card'"); assert.equal(invalidated.status, 'invalidated'); assert.equal(invalidated.planning_context, null); assert.equal(invalidated.recommendation_key, null); check();
+    let refs = await service.listReferences(); assert.equal(refs.length, 4); assert.equal(new Set(refs.map(ref => ref.external_id)).size, 4); check();
+    const duplicate = await service.addReference({ url: 'https://www.youtube.com/@psych2go', category: 'direct_psychology' }); assert.equal(duplicate.external_id, identities[2].verifiedChannelId); assert.equal((await service.listReferences()).length, 4); check();
+    await assert.rejects(() => service.addReference({ url: 'https://www.youtube.com/@OtherFixture', category: 'direct_psychology' }), /locked/);
+    await assert.rejects(() => service.updateReference(refs[0].id, { archived: true }), /selection/); check();
+    const html = 'ytInitialData = ' + JSON.stringify({ metadata: { channelMetadataRenderer: { externalId: identities[0].verifiedChannelId, title: 'FIXTURE', vanityChannelUrl: 'https://www.youtube.com/@PsychToonsHQ' } } });
+    assert.equal(channelIdentity(html, APPROVED_COMPETITORS[0]).verifiedChannelId, identities[0].verifiedChannelId);
+    assert.throws(() => channelIdentity(html, APPROVED_COMPETITORS[1]), /Exact handle/); check();
+    const modern = 'ytInitialData = ' + JSON.stringify({ contents: { twoColumnBrowseResultsRenderer: { tabs: [{ tabRenderer: { selected: true, content: { lockupViewModel: { contentType: 'LOCKUP_CONTENT_TYPE_VIDEO', contentId: 'abcdefghijk', metadata: { lockupMetadataViewModel: { title: { content: 'ISOLATED LISTING FIXTURE' }, metadata: { contentMetadataViewModel: { metadataRows: [{ metadataParts: [{ text: { content: '1.2M views' } }] }] } } } } } } } }] } } });
+    const parsed = catalogFromPage(modern, identities[0].verifiedChannelId, APPROVED_COMPETITORS[0].url + '/videos');
+    assert.equal(parsed.length, 1); assert.equal(parsed[0].publicViews, 1200000); assert.equal(parsed[0].countPrecision, 'rounded_public_display'); assert.equal(parsed[0].ctr, null); check();
+    assert.ok(comparison(parsed).buckets.every(bucket => bucket.medianPublicViews === null)); check();
+    let ref = refs.find(item => item.metadata.verifiedHandle === 'Inkexplainer96');
+    ref.metadata.catalog = [{ ...parsed[0], channelId: ref.external_id, durationSeconds: 700, retrievedAt: '2026-10-28', coverage: { METADATA_INSPECTED: { method: 'ISOLATED FIXTURE' } } }];
+    await db.executeQuery('UPDATE channel_references SET metadata=? WHERE id=?', [JSON.stringify(ref.metadata), ref.id]);
+    await assert.rejects(() => service.research.recordReview(ref, { videoId: 'abcdefghijk', states: ['AUDIO_NARRATION_REVIEWED'], method: 'captions', scope: 'fixture', observation: 'No listening' }), /cannot earn audio/); check();
+    const review = { videoId: 'abcdefghijk', states: ['VIDEO_VISUALLY_REVIEWED'], method: 'normal_youtube_playback', scope: 'ISOLATED FIXTURE, not actual research', observation: 'Fixture frame', moments: [{ seconds: 20, observation: 'Fixture only' }], fullVideoWatched: false };
+    await service.research.recordReview(ref, review); ref = await service.getReference(ref.id);
+    await service.research.recordReview(ref, review); ref = await service.getReference(ref.id);
+    assert.equal(ref.metadata.catalog[0].reviews.length, 1); assert.equal(ref.metadata.catalog[0].coverage.AUDIO_NARRATION_REVIEWED, undefined); check();
+    const lesson = await service.research.saveLesson(ref, 'abcdefghijk', { basis: ['VIDEO_VISUALLY_REVIEWED'], contentPillars: ['human_history_evolution'], topic: 'birch tar', observation: 'ISOLATED NEW OBSERVATION', interpretation: 'Fixture interpretation', hypothesis: 'Fixture hypothesis', implementation: 'Original fixture action', uncertainty: 'Fixture, not evidence', originality: 'No copied assets', creativeDecision: { targetTheme: 'birch_problem', openingAction: 'Original fixture action', immediateConsequence: 'Fixture consequence', hook: 'Fixture question?', visualBeat: 'Fixture visual', rationale: 'Fixture rationale' } });
+    assert.equal(lesson.status, 'pending'); assert.equal((await new ChannelLearningEngine(db).getCreativeMemory()).length, 0); assert.equal((await new ChannelLearningEngine(db).getCreativeMemory('default', { includePending: true })).length, 2); check();
+    await db.setSetting('editorial_research_sources', JSON.stringify([{ key: 'konigsaue_tar', sourceType: 'scholarly_research', title: 'ISOLATED PRIMARY SOURCE FIXTURE', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10202989/', retrievedAt: '2026-10-28' }]));
+    const cards = await service.recommendations(); assert.equal(cards.length, 3); assert.deepEqual(new Set(cards.map(card => card.key)), new Set(['birch_problem','footprint_question','orange_reminder'])); check();
+    const chosen = cards.find(card => card.key === 'birch_problem'), preview = await service.previewRecommendation(chosen.id, true);
+    assert.equal(preview.scriptRequest.storyboardPlan.beats.length, 6); assert.equal(preview.scriptRequest.pendingCreativeApproval, true);
+    assert.ok(preview.scriptRequest.storyboardPlan.beats.every(beat => beat.flowPrompt.includes('16:9'))); assert.equal(preview.productionAuthorized, false); check();
+    await assert.rejects(() => new ScriptWriterAgent(db, {}).generateScript({ topic: chosen.title, contentType: 'Explainer', creativeContext: { creatorReviewedCandidate: chosen, storyDecision: chosen.storyDecision } }), /creator approval/); check();
+    await db.reviewLearningRecommendation(lesson.id, 'approved'); const updated = (await service.recommendations()).find(card => card.key === 'birch_problem');
+    assert.notEqual(updated.id, chosen.id); await service.reviewRecommendation(updated.id, { note: 'ISOLATED CREATOR REVIEW', decision: 'explore' });
+    const request = ScriptWriterAgent.prepareScriptRequest({ topic: updated.title, creativeContext: await service.getPlanningContext(updated.title) });
+    assert.equal(request.pendingCreativeApproval, false); assert.equal(request.sourceTrace[0].lessonId, lesson.id); assert.ok(!JSON.stringify(request).includes('OldFixture')); check();
+    assert.equal(request.sourceTrace[0].humanApproval, 'approved');
+    await db.close(); await db.initialize(); refs = await new ChannelIntelligenceService(db).listReferences(); assert.equal(refs.length, 4);
+    assert.ok(refs.every(item => item.metadata.generationId === 'fixture_generation')); assert.equal((await db.getRow('SELECT COUNT(*) n FROM scripts')).n, 0); check();
+    console.log(`Competitor reset: ${checks} focused checks passed (isolated fixtures; no external media or model calls).`); return checks;
+  } finally {
+    if (db.db) await db.close();
+    assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep)); await fs.rm(root, { recursive: true, force: true });
+  }
+}
+module.exports = { testCompetitorReset };
+if (require.main === module) testCompetitorReset().catch(error => { console.error(error); process.exitCode = 1; });

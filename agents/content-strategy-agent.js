@@ -92,9 +92,11 @@ class ContentStrategyAgent {
   }
 
   async analyzeCompetitors() {
+    const generationRaw = this.db.getSetting ? await this.db.getSetting('competitor_learning_generation') : null;
+    const approvedOnly = generationRaw && JSON.parse(generationRaw).approvedOnly;
     const tracked = this.db.getAllRows ? await this.db.getAllRows("SELECT external_id, metadata FROM channel_references WHERE kind = 'channel' AND archived = 0 AND category IN ('direct_psychology', 'human_history_evolution', 'archaeology_science') AND channel_id = 'default'").catch(() => []) : [];
     const competitorChannels = [...new Set([
-      ...(process.env.COMPETITOR_CHANNELS || '').split(',').map(value => value.trim()).filter(Boolean),
+      ...(approvedOnly ? [] : (process.env.COMPETITOR_CHANNELS || '').split(',').map(value => value.trim()).filter(Boolean)),
       ...tracked.map(row => /^UC[\w-]{22}$/.test(row.external_id) ? row.external_id : JSON.parse(row.metadata).verifiedChannelId).filter(Boolean)
     ])];
     const competitorData = [];
