@@ -2,7 +2,7 @@ const path = require('path');
 const fs = require('fs').promises;
 const { Logger } = require('../utils/logger');
 const { AIVideoGenerator } = require('../utils/ai-video-generator');
-const { SceneRepairService } = require('../utils/scene-repair-service');
+const { SceneRepairService, scriptScenes } = require('../utils/scene-repair-service');
 
 class ProductionManagementAgent {
   constructor(db, credentials) {
@@ -49,11 +49,12 @@ class ProductionManagementAgent {
   async processContent(contentData) {
     try {
       this.logger.info('Processing content for production...');
+      await this.setupDirectories();
       
       const { strategy, script, thumbnail, seo, jobId = null } = contentData;
       
       // Create production entry
-      const productionId = this.generateProductionId();
+      const productionId = contentData.id || this.generateProductionId();
       
       const productionData = {
         id: productionId,
@@ -84,6 +85,8 @@ class ProductionManagementAgent {
         createdAt: new Date().toISOString()
       };
       productionData.jobId = jobId;
+      productionData.manualFlowStage = Boolean(contentData.manualFlowStage || script?.manualFlowStage);
+      productionData.preGeneratedAudioPath = contentData.audioPath || null;
       
       // Add to pipeline
       this.pipeline.push(productionData);
@@ -91,29 +94,36 @@ class ProductionManagementAgent {
       // Save to database
       await this.db.saveProductionData(productionData);
       
-      // Generate video content
+      // Generate video content (or prepare manual Flow prompts without paid provider calls)
       await this.generateVideoContent(productionData);
       
-      // Generate audio narration
+      // Generate audio narration (or attach pre-generated local narration)
       await this.generateAudioNarration(productionData);
       
       // Generate captions
       await this.generateCaptions(productionData);
-      
-      // Final assembly
-      await this.assembleVideo(productionData);
 
-      // Persist a scene-addressable production manifest for selective review and repair.
-      await this.sceneRepair.initializeProduction(productionData, this.aiVideoGenerator.lastVideoResult || {});
+      // Persist a scene-addressable production manifest BEFORE final assembly so missing scene assets pause rendering.
+      const scenes = await this.sceneRepair.initializeProduction(productionData, this.aiVideoGenerator.lastVideoResult || {});
+      const missingArtworkCount = scenes.filter(scene => scene.status === 'missing_asset' || !scene.assetPath).length;
+      const narrationUsable = await this.aiVideoGenerator.isUsableAudioFile(productionData.assets.audio?.path);
 
-      // Mark as ready — or simulated, when no real video could be produced
-      const simulated = Boolean(productionData.assets.finalVideo?.simulated);
-      if (simulated) {
-        productionData.status = 'simulated';
-        this.logger.warn(`Content ${productionId} produced PLACEHOLDER assets only — it will NOT be uploaded. Check your AI provider keys and FFmpeg installation.`);
+      if (productionData.manualFlowStage || missingArtworkCount > 0) {
+        const reason = `BLOCKED_BY_MISSING_ASSET: ${missingArtworkCount || scenes.length} of ${scenes.length} scene(s) require original Google Flow artwork before final video rendering`;
+        await this.simulateVideoAssembly(productionData, reason);
+        productionData.status = (productionData.manualFlowStage || narrationUsable) ? 'awaiting_artwork' : 'simulated';
+        this.logger.warn(`Content ${productionId} paused at pre-render manual Google Flow stage (${reason}).`);
       } else {
-        productionData.status = 'ready';
-        productionData.timeline.readyForUpload = new Date().toISOString();
+        // Final assembly when all scene visuals and narration are present
+        await this.assembleVideo(productionData);
+        const simulated = Boolean(productionData.assets.finalVideo?.simulated);
+        if (simulated) {
+          productionData.status = 'simulated';
+          this.logger.warn(`Content ${productionId} produced PLACEHOLDER assets only — it will NOT be uploaded. Check your AI provider keys and FFmpeg installation.`);
+        } else {
+          productionData.status = 'ready';
+          productionData.timeline.readyForUpload = new Date().toISOString();
+        }
       }
 
       await this.db.updateProductionData(productionData);
@@ -135,6 +145,7 @@ class ProductionManagementAgent {
 
   async processScript(script) {
     const scriptPath = path.join(__dirname, '..', 'data', 'scripts', `${Date.now()}_script.json`);
+    await fs.mkdir(path.dirname(scriptPath), { recursive: true });
     
     // Create formatted script for TTS
     const ttsScript = this.formatScriptForTTS(script);
@@ -146,35 +157,59 @@ class ProductionManagementAgent {
       ttsScript
     );
     
+    const mainSections = Array.isArray(script.mainContent)
+      ? script.mainContent
+      : (script.mainContent?.sections || []);
     return {
       originalPath: scriptPath,
       ttsPath: scriptPath.replace('.json', '_tts.txt'),
       duration: script.duration,
-      sections: script.mainContent.sections.length
+      sections: mainSections.length
     };
   }
 
   formatScriptForTTS(script) {
     let ttsText = '';
+
+    // Explicit story-beat scenes array
+    if (Array.isArray(script.scenes) && script.scenes.length > 0) {
+      for (const scene of script.scenes) {
+        const line = String(scene.scriptText || scene.narration || '').trim();
+        if (line && !line.startsWith('[')) {
+          ttsText += `${line}\n\n`;
+        }
+      }
+      return ttsText.trim() + '\n';
+    }
     
     // Add hook
-    if (script.hook) {
-      ttsText += `${script.hook.text}\n\n`;
+    const hookText = typeof script.hook === 'string' ? script.hook : script.hook?.text;
+    if (hookText) {
+      ttsText += `${hookText}\n\n`;
     }
     
-    // Add introduction
+    // Add introduction (excluding generic YouTube greetings and fake credibility claims)
     if (script.introduction) {
-      ttsText += `${script.introduction.greeting}\n`;
-      ttsText += `${script.introduction.topicIntro}\n`;
-      ttsText += `${script.introduction.valueProposition}\n`;
-      ttsText += `${script.introduction.credibility}\n\n`;
+      const introLines = [
+        script.introduction.greeting,
+        script.introduction.topicIntro,
+        script.introduction.valueProposition,
+        script.introduction.overview,
+        script.introduction.credibility
+      ]
+        .filter(line => typeof line === 'string' && line.trim())
+        .filter(line => !/welcome back to the channel|working with hundreds of people|spent months researching this topic/i.test(line));
+      if (introLines.length) {
+        ttsText += `${introLines.join('\n')}\n\n`;
+      }
     }
     
-    // Add main content
-    if (script.mainContent && script.mainContent.sections) {
-      script.mainContent.sections.forEach((section, index) => {
-        ttsText += `Section ${index + 1}: ${section.title}\n`;
-        
+    // Add main content without spoken "Section N:" or "Number N:" headings
+    const mainSections = Array.isArray(script.mainContent)
+      ? script.mainContent
+      : (script.mainContent?.sections || []);
+    if (mainSections.length) {
+      mainSections.forEach((section) => {
         if (Array.isArray(section.content)) {
           section.content.forEach(line => {
             if (typeof line === 'string' && !line.startsWith('[')) {
@@ -183,14 +218,15 @@ class ProductionManagementAgent {
           });
         } else if (section.steps) {
           section.steps.forEach(step => {
-            ttsText += `${step.title}. ${step.description}\n`;
-            ttsText += `${step.tip}\n`;
+            const cleanTitle = String(step.title || '').replace(/^Step\s+\d+:\s*/i, '');
+            ttsText += `${cleanTitle}. ${step.description}\n`;
+            if (step.tip) ttsText += `${step.tip}\n`;
           });
         } else if (section.items) {
           section.items.forEach(item => {
-            ttsText += `Number ${item.number}: ${item.title}. ${item.description}\n`;
+            ttsText += `${item.title}. ${item.description}\n`;
           });
-        } else if (typeof section.content === 'string') {
+        } else if (typeof section.content === 'string' && !section.content.startsWith('[')) {
           ttsText += `${section.content}\n`;
         }
         
@@ -200,28 +236,35 @@ class ProductionManagementAgent {
     
     // Add conclusion
     if (script.conclusion) {
-      script.conclusion.recap.forEach(line => {
+      (script.conclusion.recap || []).forEach(line => {
         if (typeof line === 'string') {
           ttsText += `${line}\n`;
         }
       });
-      ttsText += `\n${script.conclusion.finalThought}\n\n`;
+      if (script.conclusion.finalThought) {
+        ttsText += `\n${script.conclusion.finalThought}\n\n`;
+      }
     }
     
     // Add CTA
     if (script.callToAction) {
-      ttsText += `${script.callToAction.subscribe}\n`;
-      ttsText += `${script.callToAction.like}\n`;
-      ttsText += `${script.callToAction.comment}\n`;
+      const ctaLines = [
+        script.callToAction.subscribe,
+        script.callToAction.like,
+        script.callToAction.comment
+      ].filter(line => typeof line === 'string' && line.trim());
+      if (ctaLines.length) {
+        ttsText += `${ctaLines.join('\n')}\n`;
+      }
     }
     
     return ttsText;
   }
 
-  async processThumbnail(thumbnail, script) {
+  async processThumbnail(thumbnail = {}, script = {}) {
     try {
       // Try to generate AI thumbnail first
-      const thumbnailScript = thumbnail.script || script || { title: thumbnail.title || 'Untitled Video' };
+      const thumbnailScript = thumbnail?.script || script || { title: thumbnail?.title || 'Untitled Video' };
       const aiThumbnail = await this.aiVideoGenerator.generateThumbnail(thumbnailScript, 'ethereal');
 
       // generateThumbnail returns a simulated placeholder instead of throwing when
@@ -269,9 +312,9 @@ class ProductionManagementAgent {
     };
   }
 
-  calculatePublishTime(strategy) {
+  calculatePublishTime(strategy = {}) {
     // Use strategy's recommended time or calculate optimal time
-    if (strategy.bestPublishTime) {
+    if (strategy?.bestPublishTime) {
       return strategy.bestPublishTime;
     }
     
@@ -284,21 +327,23 @@ class ProductionManagementAgent {
     return tomorrow.toISOString();
   }
 
-  calculatePriority(strategy) {
+  calculatePriority(strategy = {}) {
     let priority = 50; // Base priority
     
     // Adjust based on estimated views
-    if (strategy.estimatedViews > 100000) priority += 30;
-    else if (strategy.estimatedViews > 50000) priority += 20;
-    else if (strategy.estimatedViews > 10000) priority += 10;
+    if (strategy?.estimatedViews > 100000) priority += 30;
+    else if (strategy?.estimatedViews > 50000) priority += 20;
+    else if (strategy?.estimatedViews > 10000) priority += 10;
     
     // Adjust based on trend score
-    if (strategy.competitorAnalysis && strategy.competitorAnalysis.length > 0) {
+    if (strategy?.competitorAnalysis && strategy.competitorAnalysis.length > 0) {
       priority += 10;
     }
     
     // Time sensitivity
-    const hoursUntilPublish = (new Date(strategy.bestPublishTime) - new Date()) / (1000 * 60 * 60);
+    const hoursUntilPublish = strategy?.bestPublishTime
+      ? (new Date(strategy.bestPublishTime) - new Date()) / (1000 * 60 * 60)
+      : 72;
     if (hoursUntilPublish < 24) priority += 20;
     else if (hoursUntilPublish < 48) priority += 10;
     
@@ -316,19 +361,22 @@ class ProductionManagementAgent {
       const visualAssets = [];
       const profile = await this.db.getChannelProfile?.() || {};
       const visualStyle = profile.visual_style || 'ethereal';
-      
-      for (const prompt of visualPrompts) {
-        const assets = await this.aiVideoGenerator.generateVisualAssets(prompt, visualStyle, 1);
-        visualAssets.push(...assets);
+
+      if (!productionData.manualFlowStage && !script?.manualFlowStage) {
+        for (const prompt of visualPrompts) {
+          const assets = await this.aiVideoGenerator.generateVisualAssets(prompt, visualStyle, 1);
+          visualAssets.push(...assets);
+        }
       }
-      
+
       productionData.assets.video = {
         visualAssets: visualAssets,
+        visualPrompts,
         duration: productionData.estimatedDuration,
         format: 'mp4',
         resolution: '1920x1080',
         fps: 30,
-        generatedWith: 'AI'
+        generatedWith: productionData.manualFlowStage ? 'manual-google-flow' : 'AI'
       };
       
       productionData.timeline.videoGenerated = new Date().toISOString();
@@ -434,6 +482,31 @@ class ProductionManagementAgent {
     
     try {
       const audioPath = path.join(__dirname, '..', 'data', 'audio', `${productionData.id}_narration.mp3`);
+
+      if (productionData.preGeneratedAudioPath && await this.aiVideoGenerator.isUsableAudioFile(productionData.preGeneratedAudioPath)) {
+        await fs.mkdir(path.dirname(audioPath), { recursive: true });
+        if (path.resolve(productionData.preGeneratedAudioPath) !== path.resolve(audioPath)) {
+          await fs.copyFile(productionData.preGeneratedAudioPath, audioPath);
+        }
+        productionData.assets.audio = {
+          path: audioPath,
+          duration: productionData.estimatedDuration,
+          format: 'mp3',
+          generatedWith: 'local-fixture-tts',
+          quality: 'high',
+          status: 'ready',
+          simulated: false,
+          provider: 'local-windows-speech',
+          model: 'system-speech-synthesizer',
+          externalTaskId: null,
+          generatedAt: new Date().toISOString(),
+          cost: { billed: false, amount: 0 },
+          error: null,
+          intentionalSilence: false
+        };
+        productionData.timeline.audioGenerated = new Date().toISOString();
+        return audioPath;
+      }
       
       // Read the TTS script
       const ttsText = await fs.readFile(productionData.assets.script.ttsPath, 'utf8');
@@ -527,21 +600,32 @@ class ProductionManagementAgent {
     };
     
     // Hook
-    if (script.hook && script.hook.text) {
-      processText(script.hook.text, currentTime, 5);
+    const hookText = typeof script.hook === 'string' ? script.hook : script.hook?.text;
+    if (hookText) {
+      processText(hookText, currentTime, 5);
       currentTime += 5;
     }
     
     // Introduction
     if (script.introduction) {
-      const introText = `${script.introduction.greeting} ${script.introduction.topicIntro} ${script.introduction.valueProposition}`;
-      processText(introText, currentTime, 15);
-      currentTime += 15;
+      const introText = [
+        script.introduction.greeting,
+        script.introduction.topicIntro,
+        script.introduction.valueProposition,
+        script.introduction.overview
+      ].filter(Boolean).join(' ').trim();
+      if (introText) {
+        processText(introText, currentTime, 10);
+        currentTime += 10;
+      }
     }
     
     // Main content
-    if (script.mainContent && script.mainContent.sections) {
-      script.mainContent.sections.forEach(section => {
+    const mainSections = Array.isArray(script.mainContent)
+      ? script.mainContent
+      : (script.mainContent?.sections || []);
+    if (mainSections.length) {
+      mainSections.forEach(section => {
         let sectionText = '';
         
         if (Array.isArray(section.content)) {
@@ -554,24 +638,33 @@ class ProductionManagementAgent {
           ).join(' ');
         } else if (section.items) {
           sectionText = section.items.map(item => 
-            `Number ${item.number}: ${item.title}. ${item.description}`
+            `${item.title}. ${item.description}`
           ).join(' ');
         } else if (typeof section.content === 'string') {
           sectionText = section.content;
         }
         
         if (sectionText) {
-          processText(sectionText, currentTime, section.duration || 60);
-          currentTime += section.duration || 60;
+          const secDuration = Number.isFinite(Number(section.duration))
+            ? Number(section.duration)
+            : (typeof section.duration === 'string' && parseFloat(section.duration) > 0 ? parseFloat(section.duration) : 60);
+          processText(sectionText, currentTime, secDuration);
+          currentTime += secDuration;
         }
       });
     }
     
     // Conclusion
     if (script.conclusion) {
-      const conclusionText = script.conclusion.recap.join(' ') + ' ' + script.conclusion.finalThought;
-      processText(conclusionText, currentTime, 30);
-      currentTime += 30;
+      const conclusionText = [
+        ...(Array.isArray(script.conclusion.recap) ? script.conclusion.recap : []),
+        script.conclusion.summary,
+        script.conclusion.finalThought
+      ].filter(Boolean).join(' ').trim();
+      if (conclusionText) {
+        processText(conclusionText, currentTime, 15);
+        currentTime += 15;
+      }
     }
     
     return srt;
@@ -668,28 +761,18 @@ class ProductionManagementAgent {
     return ready[0] || null;
   }
 
-  // Helper method to create visual prompts from script content
-  createVisualPromptsFromScript(script) {
-    const prompts = [];
-    
-    // Title prompt
-    prompts.push(`${script.title}, clear visual storytelling`);
-    
-    // Content-based prompts
-    if (script.mainContent && script.mainContent.sections) {
-      script.mainContent.sections.forEach(section => {
-        if (section.title) {
-          prompts.push(`${section.title}, relevant explanatory visual`);
-        }
-      });
+  // Helper method to create beat-based visual prompts from script content (no hardcoded 3-5 image cap)
+  createVisualPromptsFromScript(script = {}) {
+    const beats = scriptScenes(script);
+    const prompts = beats
+      .map(beat => String(beat.flowMetadata?.flowPrompt || beat.prompt || `${beat.label}, clear visual storytelling`).trim())
+      .filter(Boolean);
+
+    if (prompts.length === 0 && script.title) {
+      prompts.push(`${script.title}, clear visual storytelling`);
     }
-    
-    // Ensure we have at least 3 prompts
-    while (prompts.length < 3) {
-      prompts.push(`${script.title || 'Video topic'}, supporting explanatory visual`);
-    }
-    
-    return prompts.slice(0, 5); // Limit to 5 for cost control
+
+    return prompts;
   }
 
   // Fallback simulation methods

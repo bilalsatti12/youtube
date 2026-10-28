@@ -22,6 +22,7 @@ const { ProductionReadinessService } = require('./utils/production-readiness-ser
 const { GenerationRecoveryService, GENERATION_STAGES } = require('./utils/generation-recovery-service');
 const { ProvenanceService } = require('./utils/provenance-service');
 const { SceneRepairService } = require('./utils/scene-repair-service');
+const { AIVideoGenerator } = require('./utils/ai-video-generator');
 const { ShortsRepurposingService } = require('./utils/shorts-repurposing-service');
 const { AudienceEngagementService } = require('./utils/audience-engagement-service');
 const { GrowthExperimentService } = require('./utils/growth-experiment-service');
@@ -98,6 +99,11 @@ class YouTubeAutomationAgent {
         console.log(chalk.yellow('\n⚠️  Some credentials are missing or invalid.'));
         console.log(chalk.yellow('Run: npm run credentials:setup'));
         this.setupRequired = true;
+        this.scenes = new SceneRepairService(
+          this.db,
+          new AIVideoGenerator(this.credentials?.credentials || {}, { db: this.db }),
+          { logger: this.logger }
+        );
         this.setupAPI();
         this.isInitialized = true;
         this.logger.warn('Dashboard started in setup mode; generation and publishing are disabled');
@@ -745,7 +751,8 @@ class YouTubeAutomationAgent {
             contentType: req.get('content-type'),
             filename: req.get('x-file-name'),
             rightsConfirmed: req.get('x-rights-confirmed') === 'true',
-            containsSyntheticMedia: req.get('x-synthetic-media') === 'true'
+            containsSyntheticMedia: req.get('x-synthetic-media') === 'true',
+            sceneApproved: req.get('x-scene-approved') === undefined ? true : req.get('x-scene-approved') === 'true'
           });
           await this.refreshContentReview(req.params.productionId, 'Replacement scene asset must be rebuilt and reviewed');
           return res.json({ success: true, result: this.scenes.decorateScene(result, req.params.productionId) });

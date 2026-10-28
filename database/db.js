@@ -485,6 +485,7 @@ class Database {
         contains_synthetic_media INTEGER DEFAULT 0,
         estimated_cost TEXT NOT NULL DEFAULT '{}',
         actual_cost TEXT NOT NULL DEFAULT '{}',
+        flow_metadata TEXT NOT NULL DEFAULT '{}',
         created_at TEXT DEFAULT CURRENT_TIMESTAMP,
         updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
         UNIQUE(production_id, position),
@@ -635,7 +636,8 @@ class Database {
       narration_task_id: 'TEXT',
       narration_error: 'TEXT',
       narration_generated_at: 'TEXT',
-      narration_cost: "TEXT NOT NULL DEFAULT '{}'"
+      narration_cost: "TEXT NOT NULL DEFAULT '{}'",
+      flow_metadata: "TEXT NOT NULL DEFAULT '{}'"
     });
     await this.ensureColumns('channel_strategies', {
       primary_kpi: "TEXT DEFAULT 'views'",
@@ -1134,8 +1136,8 @@ class Database {
           narration_generated_at, narration_cost, provider, model,
           external_task_id, status, narration_status, revision, locked,
           rights_confirmed, provenance_source_ids, contains_synthetic_media,
-          estimated_cost, actual_cost
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          estimated_cost, actual_cost, flow_metadata
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id, productionId, position, scene.label, scene.scriptText || '', scene.prompt || '', scene.duration,
           scene.assetType || 'missing', scene.assetOrigin || 'generated', scene.assetPath || null,
@@ -1145,7 +1147,8 @@ class Database {
           scene.status || 'ready', scene.narrationStatus || 'current', scene.revision || 1,
           scene.locked ? 1 : 0, scene.rightsConfirmed ? 1 : 0,
           JSON.stringify(scene.provenanceSourceIds || []), scene.containsSyntheticMedia ? 1 : 0,
-          JSON.stringify(scene.estimatedCost || {}), JSON.stringify(scene.actualCost || {})
+          JSON.stringify(scene.estimatedCost || {}), JSON.stringify(scene.actualCost || {}),
+          JSON.stringify(scene.flowMetadata || {})
         ]
       );
     }
@@ -1170,7 +1173,13 @@ class Database {
   async updateProductionScene(productionId, sceneId, changes = {}) {
     const current = await this.getProductionScene(productionId, sceneId);
     if (!current) return null;
-    const next = { ...current, ...changes };
+    const next = {
+      ...current,
+      ...changes,
+      flowMetadata: changes.flowMetadata !== undefined
+        ? { ...(current.flowMetadata || {}), ...(changes.flowMetadata || {}) }
+        : (current.flowMetadata || {})
+    };
     await this.executeQuery(
       `UPDATE production_scenes SET
         position = ?, label = ?, script_text = ?, prompt = ?, duration = ?,
@@ -1180,7 +1189,7 @@ class Database {
         model = ?, external_task_id = ?, status = ?, narration_status = ?, revision = ?,
         locked = ?, rights_confirmed = ?, provenance_source_ids = ?,
         contains_synthetic_media = ?, estimated_cost = ?, actual_cost = ?,
-        updated_at = datetime('now')
+        flow_metadata = ?, updated_at = datetime('now')
        WHERE production_id = ? AND id = ?`,
       [
         next.position, next.label, next.scriptText || '', next.prompt || '', next.duration,
@@ -1192,6 +1201,7 @@ class Database {
         next.locked ? 1 : 0, next.rightsConfirmed ? 1 : 0,
         JSON.stringify(next.provenanceSourceIds || []), next.containsSyntheticMedia ? 1 : 0,
         JSON.stringify(next.estimatedCost || {}), JSON.stringify(next.actualCost || {}),
+        JSON.stringify(next.flowMetadata || {}),
         productionId, sceneId
       ]
     );
@@ -1248,6 +1258,7 @@ class Database {
 
   parseProductionScene(row) {
     if (!row) return null;
+    const flowMetadata = JSON.parse(row.flow_metadata || '{}');
     return {
       ...row,
       position: Number(row.position),
@@ -1271,7 +1282,17 @@ class Database {
       provenanceSourceIds: JSON.parse(row.provenance_source_ids || '[]'),
       containsSyntheticMedia: Boolean(row.contains_synthetic_media),
       estimatedCost: JSON.parse(row.estimated_cost || '{}'),
-      actualCost: JSON.parse(row.actual_cost || '{}')
+      actualCost: JSON.parse(row.actual_cost || '{}'),
+      flowMetadata,
+      visualType: flowMetadata.visualType || 'story_scene',
+      characterRef: flowMetadata.characterRef || '',
+      setting: flowMetadata.setting || '',
+      action: flowMetadata.action || '',
+      emotion: flowMetadata.emotion || '',
+      propsContinuity: flowMetadata.propsContinuity || '',
+      cameraFraming: flowMetadata.cameraFraming || '',
+      flowPrompt: flowMetadata.flowPrompt || row.prompt || '',
+      sceneApproved: Boolean(flowMetadata.sceneApproved)
     };
   }
 
@@ -2867,17 +2888,27 @@ class Database {
     }
   }
 
-  async backup() {
+  async backup(targetPath = null) {
     try {
-      const backupPath = path.join(
-        path.dirname(this.dbPath),
-        `backup_${Date.now()}.db`
-      );
-      
+      const backupPath = targetPath
+        ? path.resolve(targetPath)
+        : path.join(path.dirname(this.dbPath), `backup_${Date.now()}.db`);
       const fs = require('fs').promises;
-      await fs.copyFile(this.dbPath, backupPath);
-      
-      this.logger.info(`Database backed up to: ${backupPath}`);
+      await fs.mkdir(path.dirname(backupPath), { recursive: true });
+      try {
+        await fs.unlink(backupPath);
+      } catch {
+        // Target does not exist yet
+      }
+
+      if (this.db) {
+        await this.executeQuery('PRAGMA wal_checkpoint(PASSIVE)');
+        await this.executeQuery('VACUUM INTO ?', [backupPath]);
+      } else {
+        await fs.copyFile(this.dbPath, backupPath);
+      }
+
+      this.logger.info(`Database backed up online (VACUUM INTO) to: ${backupPath}`);
       return backupPath;
     } catch (error) {
       this.logger.error('Database backup failed:', error);

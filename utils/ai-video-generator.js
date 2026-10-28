@@ -547,11 +547,25 @@ class AIVideoGenerator {
     return outputPath;
   }
 
-  async generateSlideshowVideo(script, visualAssets, audioPath, outputPath) {
+  async generateSlideshowVideo(script, visualAssets, audioPath, outputPath, options = {}) {
     this.logger.info('Creating slideshow video...');
 
     if (!(await checkFFmpeg())) {
       throw new Error(ffmpegInstallHint());
+    }
+
+    const useCleanIllustration = options.cleanIllustration !== false && script?.legacyTextOverlay !== true;
+    const localStills = await this.filterLocalImageAssets(visualAssets);
+    if (useCleanIllustration && localStills.length > 0) {
+      const videoPath = outputPath.replace('.mp4', '_visual.mp4');
+      try {
+        const duration = await this.resolveSlideshowDuration(script, audioPath);
+        await this.renderSlidesToVideo(localStills, duration, videoPath);
+        await this.addAudioToVideo(videoPath, audioPath, outputPath);
+        return outputPath;
+      } finally {
+        await fs.unlink(videoPath).catch(() => {});
+      }
     }
 
     const { chromium } = require('playwright');
@@ -564,7 +578,7 @@ class AIVideoGenerator {
 
       // Create HTML for slideshow (only real image files can be embedded)
       const imageAssets = await this.filterImageAssets(visualAssets);
-      await page.setContent(this.createSlideshowHTML(script, imageAssets));
+      await page.setContent(this.createSlideshowHTML(script, imageAssets, options));
 
       // Freeze CSS transitions/animations so each still is captured fully rendered
       await page.addStyleTag({ content: '* { transition: none !important; animation: none !important; }' });
@@ -626,18 +640,24 @@ class AIVideoGenerator {
     }
 
     if (stills.length === 1) {
-      args.push('-vf', 'format=yuv420p', '-c:v', 'libx264', videoPath);
+      args.push(
+        '-vf', 'scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p',
+        '-c:v', 'libx264',
+        videoPath
+      );
       await runFFmpeg(args);
       return videoPath;
     }
 
-    // Chain crossfades: transition k starts fade seconds before slide k ends
-    const filters = [];
-    let prev = '[0:v]';
+    // Normalize each still to 1920x1080 and chain crossfades
+    const filters = stills.map((_, i) =>
+      `[${i}:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=30,format=yuv420p[s${i}]`
+    );
+    let prev = '[s0]';
     for (let i = 1; i < stills.length; i++) {
       const out = `[v${i}]`;
       const offset = (i * (perSlide - fade)).toFixed(2);
-      filters.push(`${prev}[${i}:v]xfade=transition=fade:duration=${fade}:offset=${offset}${out}`);
+      filters.push(`${prev}[s${i}]xfade=transition=fade:duration=${fade}:offset=${offset}${out}`);
       prev = out;
     }
     filters.push(`${prev}format=yuv420p[vfinal]`);
@@ -683,7 +703,53 @@ class AIVideoGenerator {
     return images;
   }
 
-  createSlideshowHTML(script, visualAssets) {
+  createCleanIllustrationHTML(visualAssets = []) {
+    const slides = (visualAssets.length ? visualAssets : ['']).map((src, index) => `
+    <div class="slide ${index === 0 ? 'active' : ''}">
+        ${src ? `<img class="background-image" src="${src}" />` : ''}
+    </div>`).join('');
+
+    return `<!DOCTYPE html>
+<html>
+<head>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            width: 1920px;
+            height: 1080px;
+            background: #0b0f17;
+            overflow: hidden;
+        }
+        .slide {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+        }
+        .slide.active {
+            opacity: 1;
+        }
+        .background-image {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+    </style>
+</head>
+<body>
+${slides}
+</body>
+</html>`;
+  }
+
+  createSlideshowHTML(script, visualAssets = [], options = {}) {
+    if (options.cleanIllustration === true || script?.cleanIllustration === true || script?.visualMode === 'clean_illustration') {
+      return this.createCleanIllustrationHTML(visualAssets);
+    }
     return `
 <!DOCTYPE html>
 <html>

@@ -939,11 +939,20 @@ function renderSceneEditor(item, canReview = true) {
   const audio = item.assets?.audio || {};
   const intentionalSilence = audio.intentionalSilence === true;
   const narrationIssues = scenes.filter(scene => !['current', 'intentional_silence'].includes(scene.narrationStatus)).length;
+  const storySceneCount = scenes.filter(scene => (scene.visualType || scene.flowMetadata?.visualType || 'story_scene') !== 'supporting_diagram').length;
+  const diagramCount = scenes.length - storySceneCount;
+  const storyRatio = Math.round((storySceneCount / scenes.length) * 100);
+  const missingAssetsCount = scenes.filter(scene => scene.status === 'missing_asset' || !scene.assetPath).length;
+  const approvedCount = scenes.filter(scene => Boolean(scene.sceneApproved || scene.flowMetadata?.sceneApproved)).length;
   return `<section class="scene-repair-panel">
     <div class="panel-heading scene-heading">
-      <div><p class="eyebrow">SCENE REPAIR STUDIO</p><h3>Repair the timeline, not the whole video</h3><p>Edit, replace, or regenerate one scene. Changes remain draft-only until the timeline is rebuilt and approved.</p></div>
-      ${canReview ? `<button type="button" class="button primary small" data-rebuild-scenes="${escapeHTML(item.id)}">Rebuild final video</button>` : ''}
+      <div><p class="eyebrow">MANUAL GOOGLE FLOW PRE-RENDER STUDIO · SCENE REPAIR</p><h3>Story-beat visual direction &amp; manual artwork import</h3><p>Copy each scene's original Google Flow prompt, generate and upload full-frame 16:9 artwork per beat, approve each scene, and assemble the clean final video locally.</p></div>
+      ${canReview ? `<button type="button" class="button primary small" data-rebuild-scenes="${escapeHTML(item.id)}">${missingAssetsCount ? 'Blocked: Upload Missing Artwork' : 'Assemble / Rebuild Final Video'}</button>` : ''}
     </div>
+    ${missingAssetsCount ? `<div class="narration-recovery attention">
+      <div><p class="eyebrow">PRE-RENDER PAUSE · BLOCKED_BY_MISSING_ASSET</p><strong>${missingAssetsCount} of ${scenes.length} scene${scenes.length === 1 ? '' : 's'} awaiting original Google Flow artwork</strong>
+      <p>Rendering is paused so the system never reuses 3 images cyclically or renders a placeholder slideshow. Upload distinct original artwork for each missing scene below, then click Assemble / Rebuild Final Video.</p></div>
+    </div>` : ''}
     <div class="narration-recovery ${intentionalSilence ? 'intentional' : narrationIssues ? 'attention' : ''}">
       <div><p class="eyebrow">NARRATION RELIABILITY</p><strong>${intentionalSilence ? 'Intentional silence confirmed' : narrationIssues ? `${narrationIssues} scene${narrationIssues === 1 ? '' : 's'} need narration` : 'Narration evidence is current'}</strong>
       <p>${intentionalSilence ? escapeHTML(audio.silenceReason || '') : audio.error ? escapeHTML(audio.error) : 'Regenerate narration without replacing the scene visual. Approval remains blocked until audio is ready.'}</p>
@@ -952,40 +961,67 @@ function renderSceneEditor(item, canReview = true) {
         ? '<button type="button" class="button secondary small" data-require-narration>Require narration</button>'
         : '<button type="button" class="button secondary small" data-intentional-silence>Use intentional silence</button>' : ''}
     </div>
-    <div class="scene-summary"><strong>${scenes.length} scenes</strong><span>${Math.round(scenes.reduce((sum, scene) => sum + Number(scene.duration || 0), 0))}s timeline</span><span>${scenes.filter(scene => scene.status !== 'ready').length} pending repairs</span></div>
+    <div class="scene-summary"><strong>${scenes.length} scenes</strong><span>${Math.round(scenes.reduce((sum, scene) => sum + Number(scene.duration || 0), 0))}s timeline</span><span>${storyRatio}% illustrated story (${storySceneCount} story / ${diagramCount} diagram)</span><span>${approvedCount}/${scenes.length} artwork approved</span><span>${scenes.filter(scene => scene.status !== 'ready').length} pending rebuild</span></div>
     <div class="scene-list">
       ${scenes.map((scene, index) => {
         const disabled = !canReview || scene.locked;
         const sourceIds = new Set(scene.provenanceSourceIds || []);
+        const visualType = scene.visualType || scene.flowMetadata?.visualType || 'story_scene';
+        const characterRef = scene.characterRef ?? scene.flowMetadata?.characterRef ?? '';
+        const setting = scene.setting ?? scene.flowMetadata?.setting ?? '';
+        const action = scene.action ?? scene.flowMetadata?.action ?? '';
+        const emotion = scene.emotion ?? scene.flowMetadata?.emotion ?? '';
+        const propsContinuity = scene.propsContinuity ?? scene.flowMetadata?.propsContinuity ?? '';
+        const cameraFraming = scene.cameraFraming ?? scene.flowMetadata?.cameraFraming ?? '';
+        const flowPrompt = scene.flowPrompt || scene.flowMetadata?.flowPrompt || scene.prompt || '';
+        const sceneApproved = Boolean(scene.sceneApproved || scene.flowMetadata?.sceneApproved);
         const preview = scene.assetUrl
           ? scene.assetType === 'video'
             ? `<video controls preload="metadata"><source src="${escapeHTML(scene.assetUrl)}"></video>`
             : `<img src="${escapeHTML(scene.assetUrl)}" alt="${escapeHTML(scene.label)} scene asset">`
-          : '<div class="preview-placeholder">No scene asset</div>';
-        return `<article class="scene-card ${scene.locked ? 'locked' : ''}" data-scene-card="${escapeHTML(scene.id)}">
+          : '<div class="preview-placeholder">Awaiting Google Flow Artwork</div>';
+        return `<article class="scene-card ${scene.locked ? 'locked' : ''}" data-scene-card="${escapeHTML(scene.id)}" data-scene-index="${index}">
           <div class="scene-card-top">
             <div class="scene-preview">${preview}<span class="scene-number">${index + 1}</span></div>
             <div class="scene-identity">
-              <div class="scene-status-row">${statusChip(scene.status)} ${statusChip(`narration_${scene.narrationStatus || 'unavailable'}`)}<span>r${scene.revision}</span></div>
-              <label><span>Scene label</span><input data-scene-field="label" maxlength="120" value="${escapeHTML(scene.label)}" ${disabled ? 'disabled' : ''}></label>
-              <label><span>Duration</span><input data-scene-field="duration" type="number" min="2" max="600" step="0.5" value="${escapeHTML(scene.duration)}" ${disabled ? 'disabled' : ''}></label>
+              <div class="scene-status-row">${statusChip(scene.status)} ${statusChip(`narration_${scene.narrationStatus || 'unavailable'}`)} <span class="status ${visualType === 'supporting_diagram' ? 'warning' : 'success'}">${visualType === 'supporting_diagram' ? 'Supporting Diagram' : 'Story Scene'}</span> <span class="status ${sceneApproved ? 'success' : 'neutral'}" data-scene-approval-badge>${sceneApproved ? '✓ Artwork Approved' : 'Pending Approval'}</span><span>r${scene.revision}</span></div>
+              <div class="form-grid two">
+                <label><span>Scene beat label</span><input data-scene-field="label" maxlength="120" value="${escapeHTML(scene.label)}" ${disabled ? 'disabled' : ''}></label>
+                <label><span>Visual beat type</span><select data-scene-field="visualType" ${disabled ? 'disabled' : ''}><option value="story_scene" ${visualType !== 'supporting_diagram' ? 'selected' : ''}>Illustrated Story Scene (80–90% target)</option><option value="supporting_diagram" ${visualType === 'supporting_diagram' ? 'selected' : ''}>Supporting Diagram (10–20% target)</option></select></label>
+              </div>
+              <label><span>Duration (seconds)</span><input data-scene-field="duration" type="number" min="2" max="600" step="0.5" value="${escapeHTML(scene.duration)}" ${disabled ? 'disabled' : ''}></label>
             </div>
           </div>
-          <label><span>Narration</span><textarea data-scene-field="scriptText" rows="4" maxlength="10000" ${disabled ? 'disabled' : ''}>${escapeHTML(scene.scriptText)}</textarea></label>
-          <label><span>Visual prompt</span><textarea data-scene-field="prompt" rows="3" maxlength="2000" ${disabled ? 'disabled' : ''}>${escapeHTML(scene.prompt)}</textarea></label>
+          <label><span>Spoken narration for this beat</span><textarea data-scene-field="scriptText" rows="3" maxlength="10000" ${disabled ? 'disabled' : ''}>${escapeHTML(scene.scriptText)}</textarea></label>
+          <div class="flow-prompt-box">
+            <div class="provenance-toolbar"><strong>Copyable Google Flow Prompt (Original 16:9 Artwork)</strong><button type="button" class="button secondary small" data-copy-flow-prompt>Copy Flow Prompt</button></div>
+            <textarea data-scene-field="flowPrompt" rows="3" maxlength="2000" ${disabled ? 'disabled' : ''}>${escapeHTML(flowPrompt)}</textarea>
+          </div>
+          <div class="form-grid two flow-metadata-grid">
+            <label><span>Character reference requirements</span><input data-scene-field="characterRef" maxlength="1000" value="${escapeHTML(characterRef)}" ${disabled ? 'disabled' : ''}></label>
+            <label><span>Setting &amp; lighting</span><input data-scene-field="setting" maxlength="1000" value="${escapeHTML(setting)}" ${disabled ? 'disabled' : ''}></label>
+            <label><span>Action in frame</span><input data-scene-field="action" maxlength="1000" value="${escapeHTML(action)}" ${disabled ? 'disabled' : ''}></label>
+            <label><span>Emotion &amp; expression</span><input data-scene-field="emotion" maxlength="500" value="${escapeHTML(emotion)}" ${disabled ? 'disabled' : ''}></label>
+            <label><span>Props &amp; physical continuity</span><input data-scene-field="propsContinuity" maxlength="1000" value="${escapeHTML(propsContinuity)}" ${disabled ? 'disabled' : ''}></label>
+            <label><span>Camera framing</span><input data-scene-field="cameraFraming" maxlength="500" value="${escapeHTML(cameraFraming)}" ${disabled ? 'disabled' : ''}></label>
+          </div>
+          <input type="hidden" data-scene-field="prompt" value="${escapeHTML(scene.prompt)}">
           ${verifiedSources.length ? `<fieldset class="source-checklist scene-sources" ${disabled ? 'disabled' : ''}><legend>Verified evidence linked to this narration</legend>${verifiedSources.map(source => `<label><input type="checkbox" data-scene-source value="${escapeHTML(source.id)}" ${sourceIds.has(source.id) ? 'checked' : ''}> ${escapeHTML(source.title)}</label>`).join('')}</fieldset>` : ''}
           <div class="scene-options">
+            <label class="toggle"><input type="checkbox" data-scene-field="sceneApproved" ${sceneApproved ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span></span> Original Flow artwork selected &amp; approved</label>
             <label class="toggle"><input type="checkbox" data-scene-factual checked ${disabled ? 'disabled' : ''}><span></span> Narration changes may contain factual claims</label>
             <span>Visual: ${escapeHTML(scene.provider || 'local')} ${scene.model ? `· ${escapeHTML(scene.model)}` : ''}</span>
           </div>
           <div class="scene-narration-evidence"><span>Narration: ${escapeHTML(scene.narrationProvider || 'not generated')}${scene.narrationModel ? ` · ${escapeHTML(scene.narrationModel)}` : ''}${scene.narrationTaskId ? ` · task ${escapeHTML(scene.narrationTaskId)}` : ''}</span>${scene.narrationError ? `<span class="danger-text">${escapeHTML(scene.narrationError)}</span>` : ''}</div>
           ${canReview ? `<div class="scene-actions">
+            <button type="button" class="text-button" data-scene-nav="prev" ${index === 0 ? 'disabled' : ''}>← Prev scene</button>
+            <button type="button" class="text-button" data-scene-nav="next" ${index === scenes.length - 1 ? 'disabled' : ''}>Next scene →</button>
             <button type="button" class="text-button" data-scene-move="up" ${disabled || index === 0 ? 'disabled' : ''}>↑ Earlier</button>
             <button type="button" class="text-button" data-scene-move="down" ${disabled || index === scenes.length - 1 ? 'disabled' : ''}>↓ Later</button>
-            <button type="button" class="text-button approve" data-scene-save ${disabled ? 'disabled' : ''}>Save scene</button>
+            <label class="text-button upload-button ${disabled ? 'disabled' : ''}">Upload Flow image<input type="file" data-scene-upload accept="image/png,image/jpeg,image/webp,video/mp4" ${disabled ? 'disabled' : ''}></label>
+            <button type="button" class="text-button approve" data-scene-save ${disabled ? 'disabled' : ''}>Save &amp; approve beat</button>
             <button type="button" class="text-button" data-scene-narration ${disabled ? 'disabled' : ''}>Regenerate narration only</button>
             <button type="button" class="text-button" data-scene-regenerate ${disabled ? 'disabled' : ''}>Regenerate scene</button>
-            <label class="text-button upload-button ${disabled ? 'disabled' : ''}">Replace asset<input type="file" data-scene-upload accept="image/png,image/jpeg,image/webp,video/mp4" ${disabled ? 'disabled' : ''}></label>
             <button type="button" class="text-button" data-scene-lock>${scene.locked ? 'Unlock' : 'Lock'}</button>
           </div>` : ''}
         </article>`;
@@ -1116,11 +1152,21 @@ function contentFormData() {
 }
 
 function sceneFormData(card) {
+  const flowPrompt = card.querySelector('[data-scene-field="flowPrompt"]')?.value;
   return {
     label: card.querySelector('[data-scene-field="label"]').value,
     duration: Number(card.querySelector('[data-scene-field="duration"]').value),
     scriptText: card.querySelector('[data-scene-field="scriptText"]').value,
-    prompt: card.querySelector('[data-scene-field="prompt"]').value,
+    prompt: flowPrompt || card.querySelector('[data-scene-field="prompt"]')?.value || '',
+    visualType: card.querySelector('[data-scene-field="visualType"]')?.value || 'story_scene',
+    characterRef: card.querySelector('[data-scene-field="characterRef"]')?.value || '',
+    setting: card.querySelector('[data-scene-field="setting"]')?.value || '',
+    action: card.querySelector('[data-scene-field="action"]')?.value || '',
+    emotion: card.querySelector('[data-scene-field="emotion"]')?.value || '',
+    propsContinuity: card.querySelector('[data-scene-field="propsContinuity"]')?.value || '',
+    cameraFraming: card.querySelector('[data-scene-field="cameraFraming"]')?.value || '',
+    flowPrompt: flowPrompt || '',
+    sceneApproved: card.querySelector('[data-scene-field="sceneApproved"]')?.checked || false,
     provenanceSourceIds: Array.from(card.querySelectorAll('[data-scene-source]:checked')).map(input => input.value),
     factualChange: card.querySelector('[data-scene-factual]')?.checked !== false
   };
@@ -1454,6 +1500,32 @@ document.addEventListener('click', async event => {
       await refreshContentDialog(productionId, 'Short approved and added to the publishing schedule.');
     } catch (error) {
       showToast(error.message, 'error');
+    }
+    return;
+  }
+
+  const copyFlowBtn = event.target.closest('[data-copy-flow-prompt]');
+  if (copyFlowBtn) {
+    const card = copyFlowBtn.closest('[data-scene-card]');
+    const promptInput = card?.querySelector('[data-scene-field="flowPrompt"]');
+    const text = promptInput?.value || '';
+    if (text && window.navigator?.clipboard?.writeText) {
+      await window.navigator.clipboard.writeText(text).catch(() => {});
+    }
+    showToast('Google Flow prompt copied to clipboard.');
+    return;
+  }
+
+  const sceneNavBtn = event.target.closest('[data-scene-nav]');
+  if (sceneNavBtn) {
+    const card = sceneNavBtn.closest('[data-scene-card]');
+    const cards = $$('[data-scene-card]');
+    const index = cards.indexOf(card);
+    const nextIndex = sceneNavBtn.dataset.sceneNav === 'prev' ? index - 1 : index + 1;
+    const targetCard = cards[nextIndex];
+    if (targetCard) {
+      targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      targetCard.querySelector('[data-scene-field="flowPrompt"]')?.focus({ preventScroll: true });
     }
     return;
   }

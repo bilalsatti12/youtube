@@ -67,7 +67,8 @@ class SystemTest {
       { name: 'Reply Approval and Posting', test: () => this.testReplyApprovalAndPosting() },
       { name: 'Engagement AI Provider Wiring', test: () => this.testEngagementAIProviderWiring() },
       { name: 'Engagement Sync Schedule', test: () => this.testEngagementSyncSchedule() },
-      { name: 'Growth Experiment Refresh Schedule', test: () => this.testGrowthExperimentRefreshSchedule() }
+      { name: 'Growth Experiment Refresh Schedule', test: () => this.testGrowthExperimentRefreshSchedule() },
+      { name: 'Inside the Pattern Rebuild (Flow Pre-Render, Story Beats, Clean Render & Backup)', test: () => this.testInsideThePatternRebuild() }
     ];
 
     let passed = 0;
@@ -3883,6 +3884,147 @@ class SystemTest {
     }
     const noService = new DailyAutomation({}, {}, {});
     await noService.refreshGrowthExperiments();
+  }
+
+  async testInsideThePatternRebuild() {
+    const fs = require('fs').promises;
+    const os = require('os');
+    const { ScriptWriterAgent } = require('./agents/script-writer-agent');
+    const { ProductionManagementAgent } = require('./agents/production-management-agent');
+    const { SceneRepairService, buildInitialSceneManifest } = require('./utils/scene-repair-service');
+    const { AIVideoGenerator } = require('./utils/ai-video-generator');
+
+    const db = new Database();
+    await db.initialize();
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'itp-rebuild-test-'));
+    const contentId = `prod_itp_test_${Date.now()}`;
+    let prodResult = null;
+
+    try {
+      // Fix A: No generic "welcome back to the channel", no fake credibility statements, no spoken "Section N:"
+      const scriptWriter = new ScriptWriterAgent({});
+      const intro = scriptWriter.generateIntroduction('Why We Stay Too Long', { category: 'psychology' });
+      if (/welcome back to the channel/i.test(intro.greeting || '')) {
+        throw new Error('Fix A failed: generateIntroduction still emits generic YouTube greeting');
+      }
+      if (/working with hundreds of people|spent months researching/i.test(intro.credibility || '')) {
+        throw new Error('Fix A failed: generateIntroduction still emits fake personal credibility statements');
+      }
+
+      const productionAgent = new ProductionManagementAgent(db, {});
+      const sevenBeatScript = {
+        title: 'The Sunk Cost Pattern',
+        hook: 'Why do smart people pour years into a choice they already know is wrong?',
+        introduction: { greeting: 'Hey everyone, welcome back to the channel!', credibility: 'After working with hundreds of people on this, let me share what works.', overview: 'Look closely at the quiet moment before someone doubles down.' },
+        mainContent: [
+          { title: 'The Ticket in the Rain', content: 'Maya stares at a concert ticket while rain floods the street outside.', duration: '5 seconds', visualType: 'story_scene', characterRef: 'Maya, 32, dark coat', setting: 'Apartment hallway by rain-streaked window', action: 'Holding paper ticket', emotion: 'Hesitant dread', propsContinuity: 'Blue concert ticket', cameraFraming: 'Medium close-up' },
+          { title: 'The Escalation Trap', content: 'Once time or money is spent, walking away feels like admitting the loss.', duration: '5 seconds', visualType: 'story_scene' },
+          { title: 'Mental Accounting Ledger', content: 'Our brain keeps an invisible ledger of unrecovered effort.', duration: '5 seconds', visualType: 'supporting_diagram' },
+          { title: 'The Late-Night Desk', content: 'At midnight, the unfinished project glows on the monitor.', duration: '5 seconds', visualType: 'story_scene' },
+          { title: 'Fear of Waste', content: 'We confuse stopping a mistake with wasting the past.', duration: '5 seconds', visualType: 'story_scene' },
+          { title: 'The Clean Exit', content: 'Setting the ticket down on the table breaks the loop.', duration: '5 seconds', visualType: 'story_scene' },
+          { title: 'Forward Cost Only', content: 'Only future cost belongs in a present decision.', duration: '5 seconds', visualType: 'story_scene' }
+        ],
+        conclusion: { summary: 'The past is already paid for.', callToAction: '' }
+      };
+
+      const ttsText = productionAgent.formatScriptForTTS(sevenBeatScript);
+      if (/Section \d+:|Number \d+:|welcome back to the channel|working with hundreds of people/i.test(ttsText)) {
+        throw new Error(`Fix A failed: formatScriptForTTS leaked headings or generic intro: ${ttsText}`);
+      }
+
+      // Fix B: Beat-by-beat visual requirements without hardcoded 5-prompt cap (1 hook + 1 intro + 7 beats = 9 beats)
+      const visualPrompts = productionAgent.createVisualPromptsFromScript(sevenBeatScript);
+      if (visualPrompts.length !== 9) {
+        throw new Error(`Fix B failed: expected 9 story-beat prompts, got ${visualPrompts.length}`);
+      }
+
+      // Fix C: Stop cyclically reusing 3 images across all scenes
+      const videoGen = new AIVideoGenerator({});
+      const sceneService = new SceneRepairService(db, videoGen, { assetDir: tempDir });
+      const threeImages = [
+        path.join(tempDir, 'img0.png'),
+        path.join(tempDir, 'img1.png'),
+        path.join(tempDir, 'img2.png')
+      ];
+      for (const imgPath of threeImages) {
+        await fs.writeFile(imgPath, Buffer.from('89504e470d0a1a0a', 'hex'));
+      }
+      const initialScenes = buildInitialSceneManifest({
+        id: contentId,
+        script: sevenBeatScript,
+        estimatedDuration: 45,
+        assets: { video: { visualAssets: threeImages }, audio: { status: 'ready', simulated: false } }
+      });
+      if (initialScenes.length !== 9) {
+        throw new Error(`Expected 9 scenes in manifest, got ${initialScenes.length}`);
+      }
+      if (initialScenes[0].assetPath !== threeImages[0] || initialScenes[2].assetPath !== threeImages[2]) {
+        throw new Error('First 3 scenes should map 1:1 to the 3 provided assets');
+      }
+      for (let idx = 3; idx < 9; idx++) {
+        if (initialScenes[idx].assetPath !== null || initialScenes[idx].status !== 'missing_asset') {
+          throw new Error(`Fix C failed: scene ${idx} reused an earlier image instead of marking missing_asset`);
+        }
+      }
+
+      // Fix D & Priority 3: Manual Google Flow pre-render pause & rich scene metadata
+      prodResult = await productionAgent.processContent({
+        id: contentId,
+        topic: 'The Sunk Cost Pattern',
+        script: sevenBeatScript,
+        manualFlowStage: true
+      });
+      if (prodResult.status !== 'awaiting_artwork') {
+        throw new Error(`Fix D failed: expected status awaiting_artwork, got ${prodResult.status}`);
+      }
+      if (!String(prodResult.assets?.finalVideo?.blockedReason || '').includes('BLOCKED_BY_MISSING_ASSET')) {
+        throw new Error('Fix D failed: expected BLOCKED_BY_MISSING_ASSET on finalVideo');
+      }
+      const persistedScenes = await db.listProductionScenes(contentId);
+      if (persistedScenes.length !== 9 || !persistedScenes[0].flowPrompt.includes('16:9 widescreen')) {
+        throw new Error('Priority 3 failed: persisted scenes missing copyable Google Flow prompt');
+      }
+      let rebuildBlocked = false;
+      try {
+        await sceneService.rebuild(contentId);
+      } catch (err) {
+        rebuildBlocked = err.code === 'SCENE_REBUILD_BLOCKED';
+      }
+      if (!rebuildBlocked) {
+        throw new Error('Fix D failed: rebuild must block with SCENE_REBUILD_BLOCKED when scene assets are missing');
+      }
+
+      // Fix E: Clean full-frame illustration HTML without giant text overlays or dark scrim
+      const cleanHtml = videoGen.createSlideshowHTML(sevenBeatScript, threeImages.map(p => ({ path: p })), { cleanIllustration: true });
+      if (cleanHtml.includes('.scrim') || cleanHtml.includes('<h1>') || cleanHtml.includes('<h2>')) {
+        throw new Error('Fix E failed: cleanIllustration HTML still contains dark .scrim or giant text headings');
+      }
+
+      // Priority 1: Online SQLite backup via VACUUM INTO
+      const backupDbPath = path.join(tempDir, 'online-backup.db');
+      await db.backup(backupDbPath);
+      const backupStat = await fs.stat(backupDbPath);
+      if (backupStat.size < 4096) {
+        throw new Error('Priority 1 failed: online SQLite backup produced an empty or invalid database file');
+      }
+    } finally {
+      const cleanupPaths = [
+        prodResult?.assets?.script?.originalPath,
+        prodResult?.assets?.script?.ttsPath,
+        prodResult?.assets?.thumbnail?.path,
+        prodResult?.assets?.audio?.path,
+        prodResult?.assets?.captions?.path,
+        prodResult?.assets?.finalVideo?.path
+      ].filter(Boolean);
+      for (const p of cleanupPaths) {
+        await fs.rm(p, { force: true }).catch(() => {});
+      }
+      await db.executeQuery('DELETE FROM production_scenes WHERE production_id = ?', [contentId]);
+      await db.executeQuery('DELETE FROM productions WHERE id = ?', [contentId]);
+      await db.close();
+      await fs.rm(tempDir, { recursive: true, force: true });
+    }
   }
 }
 

@@ -106,15 +106,27 @@ class ScriptWriterAgent {
       return null;
     }
 
-    const prompt = `You are writing a YouTube script plan.
+    const prompt = `You are writing a YouTube script plan for an illustrated psychology and human-behavior storytelling channel.
 Return only valid JSON with this exact shape:
 {
   "title": "compelling title under 100 characters",
-  "hook": "opening hook in one sentence",
+  "hook": "opening hook in one or two vivid sentences",
   "sections": [
-    { "title": "section title", "content": ["spoken script bullet"], "duration": 60 }
+    {
+      "title": "story beat label",
+      "content": ["spoken narration sentences for this beat"],
+      "duration": 20,
+      "visualType": "story_scene|supporting_diagram",
+      "characterRef": "character reference and wardrobe continuity",
+      "setting": "specific physical setting and lighting",
+      "action": "clear physical action happening in frame",
+      "emotion": "specific emotional state or micro-expression",
+      "propsContinuity": "props and physical continuity with adjacent scenes",
+      "cameraFraming": "camera angle and shot framing",
+      "flowPrompt": "complete copyable Google Flow 16:9 image prompt with no on-screen text"
+    }
   ],
-  "cta": "clear call to action",
+  "cta": "natural closing reflection and invitation",
   "claims": [
     { "text": "specific factual claim a reviewer must verify", "riskLevel": "standard|high", "sourceUrls": ["exact supplied source URL"] }
   ]
@@ -135,7 +147,7 @@ Channel constraints: ${strategy.channelConstraints || 'none beyond the factual-s
 Preferred call to action: ${strategy.callToAction || 'invite the viewer to subscribe'}
 Keywords: ${(strategy.keywords || []).join(', ')}
 Research sources: ${JSON.stringify(strategy.researchSources || [])}
-Avoid fabricated statistics, unsupported claims, and fake urgency. List every externally verifiable factual claim in claims. Use only exact URLs from Research sources; use an empty sourceUrls array when the supplied sources do not support a claim.`;
+Maintain approximately 80-90% illustrated story scenes (visualType: "story_scene") and 10-20% clean supporting diagrams (visualType: "supporting_diagram") only where useful. Never use generic YouTube greetings ("Hey everyone, welcome back to the channel"), fake personal credibility statements ("After working with hundreds of people"), or spoken "Section N" headings. Avoid fabricated statistics, unsupported claims, and fake urgency. List every externally verifiable factual claim in claims. Use only exact URLs from Research sources; use an empty sourceUrls array when the supplied sources do not support a claim.`;
 
     try {
       const response = await this.aiTextService.generateText(prompt, {
@@ -211,7 +223,7 @@ Avoid fabricated statistics, unsupported claims, and fake urgency. List every ex
     }
 
     return sections
-      .slice(0, 8)
+      .slice(0, 24)
       .map((section, index) => {
         const rawContent = Array.isArray(section.content)
           ? section.content
@@ -223,9 +235,17 @@ Avoid fabricated statistics, unsupported claims, and fake urgency. List every ex
 
         return {
           type: 'ai_generated',
-          title: String(section.title || `${strategy.topic} Part ${index + 1}`).trim(),
+          title: String(section.title || `${strategy.topic} Beat ${index + 1}`).trim(),
           content,
-          duration: parseInt(section.duration, 10) || 60
+          duration: parseInt(section.duration, 10) || 20,
+          visualType: section.visualType === 'supporting_diagram' ? 'supporting_diagram' : 'story_scene',
+          characterRef: section.characterRef ? String(section.characterRef).trim() : '',
+          setting: section.setting ? String(section.setting).trim() : '',
+          action: section.action ? String(section.action).trim() : '',
+          emotion: section.emotion ? String(section.emotion).trim() : '',
+          propsContinuity: section.propsContinuity ? String(section.propsContinuity).trim() : '',
+          cameraFraming: section.cameraFraming ? String(section.cameraFraming).trim() : '',
+          flowPrompt: section.flowPrompt ? String(section.flowPrompt).trim() : ''
         };
       })
       .filter(section => section.title && section.content.length > 0);
@@ -346,36 +366,30 @@ Avoid fabricated statistics, unsupported claims, and fake urgency. List every ex
 
   async generateIntroduction(strategy) {
     return {
-      greeting: "Hey everyone, welcome back to the channel!",
-      topicIntro: `Today, we're diving deep into ${strategy.topic}.`,
-      valueProposition: `By the end of this video, you'll understand exactly ${this.getValueProposition(strategy)}.`,
-      credibility: this.getCredibilityStatement(strategy),
+      greeting: '',
+      topicIntro: strategy.angle
+        ? `${strategy.angle}.`
+        : `There is a recurring pattern beneath ${strategy.topic}.`,
+      valueProposition: `Once you see ${this.getValueProposition(strategy)}, the pattern becomes impossible to unsee.`,
+      credibility: '',
       duration: '0:05-0:20'
     };
   }
 
   getValueProposition(strategy) {
     const propositions = {
-      'Tutorial': `how to implement ${strategy.topic} step by step`,
-      'Explainer': `what ${strategy.topic} is and why it matters`,
-      'List': `the most important things about ${strategy.topic}`,
-      'Review': `whether ${strategy.topic} is right for you`,
-      'Story': `the incredible journey of ${strategy.topic}`
+      'Tutorial': `how ${strategy.topic} works step by step`,
+      'Explainer': `what drives ${strategy.topic} and why it matters`,
+      'List': `the defining signals behind ${strategy.topic}`,
+      'Review': `where ${strategy.topic} succeeds and where it breaks down`,
+      'Story': `how ${strategy.topic} unfolds in real moments`
     };
     
-    return propositions[strategy.contentType] || `everything about ${strategy.topic}`;
+    return propositions[strategy.contentType] || `the deeper mechanism behind ${strategy.topic}`;
   }
 
   getCredibilityStatement(_strategy) {
-    const statements = [
-      "I've spent months researching this topic",
-      "After working with hundreds of people on this",
-      "Based on the latest research and data",
-      "Drawing from real-world experience",
-      "Using proven methods and strategies"
-    ];
-    
-    return statements[Math.floor(Math.random() * statements.length)];
+    return '';
   }
 
   async generateMainContent(strategy, template) {
@@ -690,11 +704,18 @@ Avoid fabricated statistics, unsupported claims, and fake urgency. List every ex
     fullScript += `${script.hook.text}\n\n`;
     
     // Introduction
-    fullScript += `[${script.introduction.duration}] INTRODUCTION\n`;
-    fullScript += `${script.introduction.greeting}\n`;
-    fullScript += `${script.introduction.topicIntro}\n`;
-    fullScript += `${script.introduction.valueProposition}\n`;
-    fullScript += `${script.introduction.credibility}\n\n`;
+    if (script.introduction) {
+      const introLines = [
+        script.introduction.greeting,
+        script.introduction.topicIntro,
+        script.introduction.valueProposition,
+        script.introduction.credibility
+      ].filter(line => typeof line === 'string' && line.trim());
+      if (introLines.length) {
+        fullScript += `[${script.introduction.duration || '0:05-0:20'}] INTRODUCTION\n`;
+        fullScript += `${introLines.join('\n')}\n\n`;
+      }
+    }
     
     // Main Content
     fullScript += 'MAIN CONTENT\n';

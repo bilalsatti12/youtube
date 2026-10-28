@@ -62,12 +62,16 @@ build/
 *.webm
 *.mkv
 *.avi
+*.m4a
+*.aac
+*.srt
 
 # Image files (except examples)
 *.jpg
 *.jpeg
 *.png
 *.gif
+*.webp
 !examples/*.png
 !examples/*.jpg
 !assets/screenshots/*.png
@@ -76,7 +80,11 @@ build/
 # Backup files
 *.backup
 *.bak
-backup/
+*.enc
+/backup/
+/backups/
+!scripts/backup/
+!scripts/backup/**
 
 # Cache
 .cache/
@@ -88,6 +96,11 @@ data/captions/
 data/scripts/
 data/videos/
 data/thumbnails/
+data/scene-assets/
+data/shorts/
+data/production/
+data/*.db-shm
+data/*.db-wal
 
 # Claude worktrees
 .claude/worktrees/

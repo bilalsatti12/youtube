@@ -16,13 +16,134 @@ function textFromSection(section = {}) {
   return '';
 }
 
+function composeFlowPrompt(flow = {}, label = 'Scene', scriptText = '') {
+  const visualType = flow.visualType === 'supporting_diagram' ? 'supporting_diagram' : 'story_scene';
+  if (visualType === 'supporting_diagram') {
+    return [
+      `16:9 widescreen clean minimalist conceptual diagram for "${label}".`,
+      flow.setting ? `Visual surface: ${flow.setting}.` : 'Visual surface: dark slate or warm parchment canvas with high-contrast ink lines.',
+      flow.action ? `Diagram focus: ${flow.action}.` : `Diagram focus: visual breakdown of ${scriptText || label}.`,
+      flow.propsContinuity ? `Elements & continuity: ${flow.propsContinuity}.` : '',
+      flow.cameraFraming ? `Framing: ${flow.cameraFraming}.` : 'Framing: flat orthographic 16:9 composition.',
+      'Clean full-frame illustration, no giant title overlays, no watermarks, no cluttered UI.'
+    ].filter(Boolean).join(' ');
+  }
+
+  return [
+    `16:9 widescreen full-frame editorial psychology story illustration (${label}).`,
+    flow.characterRef ? `Character reference: ${flow.characterRef}.` : 'Character reference: consistent protagonist, expressive ink-and-wash character design, consistent wardrobe across scenes.',
+    flow.setting ? `Setting: ${flow.setting}.` : 'Setting: atmospheric interior environment with intentional lighting.',
+    flow.action ? `Action: ${flow.action}.` : `Action: ${scriptText || label}.`,
+    flow.emotion ? `Emotion: ${flow.emotion}.` : 'Emotion: quiet psychological tension and recognition.',
+    flow.propsContinuity ? `Props & continuity: ${flow.propsContinuity}.` : 'Props & continuity: maintain physical object placement and lighting continuity with adjacent beats.',
+    flow.cameraFraming ? `Camera framing: ${flow.cameraFraming}.` : 'Camera framing: cinematic 16:9 medium shot with clear subject focus.',
+    'Clean full-frame artwork, no giant text overlays, no dark scrim, no watermarks.'
+  ].filter(Boolean).join(' ');
+}
+
+function buildFlowMetadata(rawScene = {}, index = 0, totalScenes = 1, script = {}) {
+  const diagramIndex = totalScenes >= 5 ? Math.floor(totalScenes * 0.6) : -1;
+  const inferredDiagram = !rawScene.visualType && (
+    index === diagramIndex ||
+    /\b(diagram|framework|cycle|loop|matrix|chart|pattern map)\b/i.test(`${rawScene.label || ''} ${rawScene.scriptText || ''}`)
+  );
+  const visualType = rawScene.visualType === 'supporting_diagram' || inferredDiagram
+    ? 'supporting_diagram'
+    : 'story_scene';
+
+  const defaultCharacter = script.characterRef
+    || 'Protagonist (mid-30s, expressive eyes, clean minimalist ink-and-wash illustration style, charcoal jacket over warm ivory shirt — keep identical across story scenes)';
+
+  const characterRef = rawScene.characterRef !== undefined && rawScene.characterRef !== ''
+    ? String(rawScene.characterRef)
+    : visualType === 'supporting_diagram'
+      ? 'No character — minimalist conceptual diagram beat'
+      : defaultCharacter;
+  const setting = String(
+    rawScene.setting
+    || (visualType === 'supporting_diagram'
+      ? 'Clean dark-slate analytical canvas with subtle grid geometry'
+      : `Atmospheric real-world setting for ${rawScene.label || `Beat ${index + 1}`}, warm directional key light`)
+  );
+  const action = String(
+    rawScene.action
+    || (visualType === 'supporting_diagram'
+      ? `Visualizing the structural loop behind ${rawScene.label || 'the behavioral pattern'}`
+      : `Experiencing the moment described in "${(rawScene.scriptText || rawScene.label || '').slice(0, 120)}"`)
+  );
+  const emotion = String(
+    rawScene.emotion
+    || (visualType === 'supporting_diagram'
+      ? 'Clarity and analytical insight'
+      : index === 0
+        ? 'Subtle unease and curiosity'
+        : index === totalScenes - 1
+          ? 'Calm self-awareness and resolution'
+          : 'Internal conflict and recognition')
+  );
+  const propsContinuity = String(
+    rawScene.propsContinuity
+    || (visualType === 'supporting_diagram'
+      ? 'Consistent color palette (amber highlight against slate/ink tones) matching story scenes'
+      : `Preserve wardrobe, room geometry, and key desk/environment props from Beat ${Math.max(1, index)}`)
+  );
+  const cameraFraming = String(
+    rawScene.cameraFraming
+    || (visualType === 'supporting_diagram'
+      ? 'Flat orthographic 16:9 widescreen diagram framing'
+      : index === 0
+        ? 'Medium close-up 16:9 eye-level framing, shallow depth of field'
+        : index === totalScenes - 1
+          ? 'Wide establishing 16:9 shot pulling back to show perspective'
+          : 'Medium 16:9 widescreen narrative framing')
+  );
+
+  const flowPrompt = String(
+    rawScene.flowPrompt
+    || composeFlowPrompt(
+      { visualType, characterRef, setting, action, emotion, propsContinuity, cameraFraming },
+      rawScene.label || `Scene ${index + 1}`,
+      rawScene.scriptText || ''
+    )
+  );
+
+  return {
+    visualType,
+    characterRef,
+    setting,
+    action,
+    emotion,
+    propsContinuity,
+    cameraFraming,
+    flowPrompt,
+    sceneApproved: Boolean(rawScene.sceneApproved)
+  };
+}
+
 function scriptScenes(script = {}) {
-  const scenes = [];
-  if (script.hook?.text || script.title) {
-    scenes.push({
+  if (Array.isArray(script.scenes) && script.scenes.length > 0) {
+    return script.scenes.map((scene, index) => {
+      const label = scene.label || scene.title || `Scene ${index + 1}`;
+      const scriptText = String(scene.scriptText || scene.narration || textFromSection(scene) || '').trim();
+      const flowMetadata = buildFlowMetadata({ ...scene, label, scriptText }, index, script.scenes.length, script);
+      return {
+        label,
+        scriptText,
+        prompt: scene.prompt || flowMetadata.flowPrompt,
+        duration: scene.duration ? Number(scene.duration) : undefined,
+        flowMetadata
+      };
+    });
+  }
+
+  const rawScenes = [];
+  const hookText = typeof script.hook === 'string' ? script.hook : script.hook?.text;
+  if (hookText || (script.title && script.hook !== '')) {
+    rawScenes.push({
       label: 'Hook',
-      scriptText: script.hook?.text || script.title,
-      prompt: `${script.hook?.text || script.title}. Cinematic opening shot, clear subject, intentional camera movement, no captions or on-screen text.`
+      scriptText: hookText || script.title,
+      visualType: 'story_scene',
+      prompt: `${hookText || script.title}. Cinematic opening shot, clear subject, intentional camera movement, no captions or on-screen text.`
     });
   }
   if (script.introduction) {
@@ -30,25 +151,48 @@ function scriptScenes(script = {}) {
       script.introduction.greeting,
       script.introduction.topicIntro,
       script.introduction.valueProposition,
+      script.introduction.overview,
       script.introduction.credibility
-    ].filter(Boolean).join(' ');
-    if (scriptText) scenes.push({
-      label: 'Introduction', scriptText,
+    ]
+      .filter(Boolean)
+      .filter(line => !/welcome back to the channel|working with hundreds of people|spent months researching this topic/i.test(line))
+      .join(' ');
+    if (scriptText) rawScenes.push({
+      label: 'Introduction',
+      scriptText,
+      visualType: 'story_scene',
       prompt: `${scriptText}. Establishing visual, clear subject, coherent lighting, no captions or on-screen text.`
     });
   }
-  for (const [index, section] of (script.mainContent?.sections || []).entries()) {
+  const mainSections = Array.isArray(script.mainContent)
+    ? script.mainContent
+    : (script.mainContent?.sections || []);
+  for (const [index, section] of mainSections.entries()) {
     const scriptText = textFromSection(section);
-    scenes.push({
+    rawScenes.push({
       label: section.title || `Scene ${index + 1}`,
       scriptText,
-      prompt: `${section.title || ''}. ${scriptText}`.trim() + '. Cinematic explanatory B-roll, natural motion, coherent lighting, no captions or on-screen text.'
+      duration: Number.isFinite(Number(section.duration))
+        ? Number(section.duration)
+        : (typeof section.duration === 'string' && parseFloat(section.duration) > 0 ? parseFloat(section.duration) : undefined),
+      visualType: section.visualType,
+      characterRef: section.characterRef,
+      setting: section.setting,
+      action: section.action,
+      emotion: section.emotion,
+      propsContinuity: section.propsContinuity,
+      cameraFraming: section.cameraFraming,
+      flowPrompt: section.flowPrompt,
+      sceneApproved: section.sceneApproved,
+      prompt: section.flowPrompt || (`${section.title || ''}. ${scriptText}`.trim() + '. Cinematic explanatory B-roll, natural motion, coherent lighting, no captions or on-screen text.')
     });
   }
   if (script.conclusion) {
     const scriptText = [...(script.conclusion.recap || []), script.conclusion.finalThought].filter(Boolean).join(' ');
-    if (scriptText) scenes.push({
-      label: 'Conclusion', scriptText,
+    if (scriptText) rawScenes.push({
+      label: 'Conclusion',
+      scriptText,
+      visualType: 'story_scene',
       prompt: `${scriptText}. Memorable cinematic closing shot, no captions or on-screen text.`
     });
   }
@@ -56,12 +200,26 @@ function scriptScenes(script = {}) {
     const cta = script.callToAction;
     const scriptText = [cta.subscribe, cta.like, cta.comment, cta.nextVideo]
       .filter(value => typeof value === 'string').join(' ');
-    if (scriptText) scenes.push({
-      label: 'Call to action', scriptText,
+    if (scriptText) rawScenes.push({
+      label: 'Call to action',
+      scriptText,
+      visualType: 'story_scene',
       prompt: `${scriptText}. Clean closing visual with open composition, no captions or on-screen text.`
     });
   }
-  return scenes.length ? scenes : [{ label: script.title || 'Video', scriptText: script.fullScript || '', prompt: script.title || 'Video scene' }];
+
+  const baseScenes = rawScenes.length
+    ? rawScenes
+    : [{ label: script.title || 'Video', scriptText: script.fullScript || '', prompt: script.title || 'Video scene' }];
+
+  return baseScenes.map((scene, index) => {
+    const flowMetadata = buildFlowMetadata(scene, index, baseScenes.length, script);
+    return {
+      ...scene,
+      prompt: scene.flowPrompt || scene.prompt || flowMetadata.flowPrompt,
+      flowMetadata
+    };
+  });
 }
 
 function durationSeconds(value, fallback = 60) {
@@ -72,29 +230,50 @@ function durationSeconds(value, fallback = 60) {
   return fallback;
 }
 
-function buildInitialSceneManifest(production = {}, providerResult = {}) {
+function buildInitialSceneManifest(production = {}, providerResult = {}, options = {}) {
   const blueprints = scriptScenes(production.script || {});
   const totalDuration = durationSeconds(production.estimatedDuration || production.assets?.finalVideo?.duration, Math.max(30, blueprints.length * 8));
   const wordCounts = blueprints.map(scene => Math.max(8, scene.scriptText.trim().split(/\s+/).filter(Boolean).length));
   const totalWords = wordCounts.reduce((sum, count) => sum + count, 0);
   const generated = providerResult.scenes || [];
-  const visualAssets = (production.assets?.video?.visualAssets || []).filter(Boolean);
+  const rawVisualAssets = (production.assets?.video?.visualAssets || []).filter(Boolean);
+  const visualAssets = rawVisualAssets.filter(item => typeof item === 'string' && !/\.(info|placeholder|json)$/i.test(item));
   const audio = production.assets?.audio || {};
   const narrationStatus = audio.intentionalSilence === true
     ? 'intentional_silence'
     : audio.simulated || audio.status === 'unavailable' ? 'unavailable' : 'current';
 
+  // Never cyclically reuse 3 images across a multi-scene video by default.
+  // Only allow single-image propagation for an already-rendered legacy 1-asset test fixture.
+  const allowLegacySingleFixture = (
+    visualAssets.length === 1 &&
+    production.status === 'ready' &&
+    Boolean(production.assets?.finalVideo?.path) &&
+    production.assets?.finalVideo?.simulated === false &&
+    production.manualFlowStage !== true &&
+    options.strictSceneAssets !== true
+  );
+  const allowCyclicReuse = options.allowCyclicReuse === true;
+
   return blueprints.map((scene, position) => {
     const generatedScene = generated.find(item => String(item.label || '').toLowerCase() === scene.label.toLowerCase()) || generated[position];
-    const imagePath = visualAssets[position % Math.max(1, visualAssets.length)] || null;
+    const imagePath = allowCyclicReuse
+      ? (visualAssets[position % Math.max(1, visualAssets.length)] || null)
+      : allowLegacySingleFixture
+        ? visualAssets[0]
+        : (visualAssets[position] || null);
     const assetPath = generatedScene?.path || imagePath;
     const assetType = generatedScene?.path ? 'video' : imagePath ? 'image' : 'missing';
     const provider = generatedScene?.provider || (assetType === 'image' ? 'image-provider' : providerResult.actualProvider || 'slideshow');
+    const explicitDuration = Number(scene.duration);
+    const computedDuration = Number.isFinite(explicitDuration) && explicitDuration >= 2
+      ? explicitDuration
+      : Math.max(2, Number(((wordCounts[position] / totalWords) * totalDuration).toFixed(2)));
     return {
       id: `scene_${crypto.randomUUID()}`,
       position,
       ...scene,
-      duration: Math.max(2, Number(((wordCounts[position] / totalWords) * totalDuration).toFixed(2))),
+      duration: computedDuration,
       assetType,
       assetOrigin: 'generated',
       assetPath,
@@ -116,7 +295,8 @@ function buildInitialSceneManifest(production = {}, providerResult = {}) {
       provenanceSourceIds: [],
       containsSyntheticMedia: Boolean(generatedScene?.path && !['slideshow', 'simulation'].includes(provider)),
       estimatedCost: generatedScene?.path ? { unit: 'generated_seconds', amount: generatedScene.duration || 0, pricing: 'provider-priced' } : {},
-      actualCost: {}
+      actualCost: {},
+      flowMetadata: scene.flowMetadata || buildFlowMetadata(scene, position, blueprints.length, production.script || {})
     };
   });
 }
@@ -205,15 +385,45 @@ class SceneRepairService {
       ? scene.provenanceSourceIds
       : [...new Set(this.array(input.provenanceSourceIds).filter(id => verifiedSourceIds.has(id)))];
     const scriptText = input.scriptText === undefined ? scene.scriptText : this.text(input.scriptText, 10000, 'Scene narration');
-    const prompt = input.prompt === undefined ? scene.prompt : this.text(input.prompt, 2000, 'Scene prompt');
     const label = input.label === undefined ? scene.label : this.text(input.label, 120, 'Scene label');
     const duration = input.duration === undefined ? scene.duration : Number(input.duration);
     if (!Number.isFinite(duration) || duration < 2 || duration > 600) throw this.error('Scene duration must be between 2 and 600 seconds', 400);
+
+    const existingFlow = scene.flowMetadata || {};
+    const flowFieldKeys = ['visualType', 'characterRef', 'setting', 'action', 'emotion', 'propsContinuity', 'cameraFraming'];
+    const flowFieldsChanged = flowFieldKeys.some(key => input[key] !== undefined && String(input[key]) !== String(existingFlow[key] || ''));
+    const nextFlow = {
+      ...existingFlow,
+      visualType: input.visualType !== undefined
+        ? (input.visualType === 'supporting_diagram' ? 'supporting_diagram' : 'story_scene')
+        : (existingFlow.visualType || 'story_scene'),
+      characterRef: input.characterRef !== undefined ? String(input.characterRef).slice(0, 1000) : (existingFlow.characterRef || ''),
+      setting: input.setting !== undefined ? String(input.setting).slice(0, 1000) : (existingFlow.setting || ''),
+      action: input.action !== undefined ? String(input.action).slice(0, 1000) : (existingFlow.action || ''),
+      emotion: input.emotion !== undefined ? String(input.emotion).slice(0, 500) : (existingFlow.emotion || ''),
+      propsContinuity: input.propsContinuity !== undefined ? String(input.propsContinuity).slice(0, 1000) : (existingFlow.propsContinuity || ''),
+      cameraFraming: input.cameraFraming !== undefined ? String(input.cameraFraming).slice(0, 500) : (existingFlow.cameraFraming || ''),
+      sceneApproved: input.sceneApproved !== undefined ? Boolean(input.sceneApproved) : Boolean(existingFlow.sceneApproved)
+    };
+    const recomposedFlowPrompt = composeFlowPrompt(nextFlow, label, scriptText);
+    nextFlow.flowPrompt = input.flowPrompt !== undefined
+      ? String(input.flowPrompt).slice(0, 2000)
+      : flowFieldsChanged
+        ? recomposedFlowPrompt
+        : (existingFlow.flowPrompt || scene.prompt || recomposedFlowPrompt);
+
+    const promptInput = input.prompt !== undefined
+      ? this.text(input.prompt, 2000, 'Scene prompt')
+      : (input.flowPrompt !== undefined || flowFieldsChanged)
+        ? nextFlow.flowPrompt
+        : scene.prompt;
+
     const scriptChanged = scriptText !== scene.scriptText;
-    const promptChanged = prompt !== scene.prompt;
+    const promptChanged = promptInput !== scene.prompt;
     const durationChanged = duration !== scene.duration;
     const next = await this.db.updateProductionScene(productionId, sceneId, {
-      label, scriptText, prompt, duration, provenanceSourceIds,
+      label, scriptText, prompt: promptInput, duration, provenanceSourceIds,
+      flowMetadata: nextFlow,
       locked: input.locked === undefined ? scene.locked : input.locked === true,
       narrationStatus: scriptChanged ? 'stale' : scene.narrationStatus,
       status: promptChanged ? 'visual_stale' : scriptChanged || durationChanged ? 'needs_rebuild' : scene.status,
@@ -509,7 +719,13 @@ class SceneRepairService {
       assetType, assetOrigin: 'uploaded', assetPath: outputPath, provider: 'operator-upload', model: null,
       externalTaskId: null, rightsConfirmed: true, containsSyntheticMedia: file.containsSyntheticMedia === true,
       status: 'needs_rebuild', revision: scene.revision + 1,
-      estimatedCost: {}, actualCost: { billed: false }
+      estimatedCost: {}, actualCost: { billed: false },
+      flowMetadata: {
+        ...(scene.flowMetadata || {}),
+        sceneApproved: file.sceneApproved !== undefined ? Boolean(file.sceneApproved) : true,
+        uploadedFilename: file.filename || path.basename(outputPath),
+        uploadedAt: new Date().toISOString()
+      }
     });
     await this.db.saveProductionSceneRevision({
       productionId, sceneId, action: 'replace_asset', before: scene, after: next,
@@ -587,7 +803,7 @@ class SceneRepairService {
       captions: { path: captionsPath, format: 'srt', language: 'en', autoGenerated: true, sceneAware: true },
       finalVideo: {
         ...(bundle.assets?.finalVideo || {}), path: finalPath, previousPath, fileSize: stats.size,
-        duration: scenes.reduce((sum, scene) => sum + scene.duration, 0), simulated: false,
+        duration: scenes.reduce((sum, scene) => sum + scene.duration, 0), simulated: false, blockedReason: null,
         provider: { actualProvider: 'scene-repair', model: 'mixed-assets', scenes: scenes.length }
       },
       sceneManifest: { count: scenes.length, version: 1, updatedAt: new Date().toISOString() }
@@ -692,4 +908,4 @@ class SceneRepairService {
   }
 }
 
-module.exports = { SceneRepairService, buildInitialSceneManifest, scriptScenes };
+module.exports = { SceneRepairService, buildInitialSceneManifest, scriptScenes, composeFlowPrompt, buildFlowMetadata };
