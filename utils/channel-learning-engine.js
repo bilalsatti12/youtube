@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { Logger } = require('./logger');
 const { SceneRetentionEngine } = require('./scene-retention-engine');
+const { editorialPillars, learningCohort } = require('./channel-editorial-context');
 
 class ChannelLearningEngine {
   async saveCreativeObservation(observation) {
@@ -27,7 +28,7 @@ class ChannelLearningEngine {
       measurementWindow,
       reliableOnly: true,
       excludeVideoId: performanceReport.videoId
-    })).filter(snapshot => (snapshot.contentAttributes?.surface || 'long_form') === attributes.surface);
+    })).filter(snapshot => (snapshot.contentAttributes?.surface || 'long_form') === attributes.surface && learningCohort(snapshot.contentAttributes) === learningCohort(attributes));
     const baseline = this.calculateBaseline(prior);
     const simulated = Boolean(performanceReport.analytics?.simulated);
     const confidence = simulated ? 'unverified' : this.confidenceFor(metrics);
@@ -113,9 +114,11 @@ class ChannelLearningEngine {
     const thumbnail = context.thumbnail || {};
     const title = report.videoDetails?.title || context.title || script.title || '';
     const hook = this.text(script.hook || script.introduction || '');
-    return {
+    const editorial = strategy.creativeContext?.editorialMetadata || strategy.editorialMetadata || {};
+    const pillars = strategy.creativeContext?.creatorReviewedCandidate?.pillars || editorialPillars(strategy);
+    const attributes = {
       topic: strategy.topic || '',
-      pillar: strategy.contentPillar || strategy.pillar || 'unknown',
+      pillar: pillars.length > 1 ? 'interdisciplinary' : pillars[0] || strategy.contentPillar || strategy.pillar || 'unknown',
       surface: context.contentFormat === 'short' ? 'shorts' : 'long_form',
       format: context.contentFormat === 'short'
         ? 'shorts'
@@ -129,6 +132,26 @@ class ChannelLearningEngine {
       provider: context.productionCost?.providers?.length === 1 ? this.slug(context.productionCost.providers[0]) : 'mixed_or_unknown',
       source: strategy.planRationale ? 'autonomous_operator' : 'manual'
     };
+    attributes.contentPillars = pillars;
+    attributes.editorialStrategyVersion = editorial.strategyVersion || 'legacy';
+    attributes.profileRevision = strategy.creativeContext?.profileRevision || null;
+    attributes.narrativeMode = strategy.creativeContext?.creatorReviewedCandidate?.narrativeMode || strategy.narrativeMode || 'unspecified';
+    attributes.formatFamily = editorial.visualPolicy?.format || attributes.format;
+    if (editorial.strategyVersion) attributes.learningCohort = JSON.stringify([
+      editorial.identityBinding?.channelId || 'unlinked', editorial.strategyVersion,
+      (pillars.length ? [...pillars] : [attributes.pillar]).sort(), attributes.formatFamily, attributes.narrativeMode, attributes.surface
+    ]);
+    return attributes;
+  }
+
+  cohortGroups(snapshots) {
+    const groups = new Map();
+    for (const snapshot of snapshots) {
+      const key = learningCohort(snapshot.contentAttributes);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(snapshot);
+    }
+    return [...groups.entries()];
   }
 
   calculateBaseline(snapshots) {
@@ -166,11 +189,14 @@ class ChannelLearningEngine {
     const snapshots = this.preferredSnapshotPerVideo(all);
     if (snapshots.length < 2) return [];
 
-    const candidates = [
-      ...this.buildDimensionRecommendations(snapshots),
-      ...this.buildChannelRecommendations(snapshots),
-      ...this.buildOutcomeRecommendations(snapshots, strategy)
-    ];
+    const candidates = this.cohortGroups(snapshots).flatMap(([cohort, comparable]) => [
+      ...this.buildDimensionRecommendations(comparable),
+      ...this.buildChannelRecommendations(comparable),
+      ...this.buildOutcomeRecommendations(comparable, strategy)
+    ].map(candidate => ({ ...candidate,
+      evidence: { ...candidate.evidence, cohort, contentPillars: comparable[0]?.contentAttributes?.contentPillars || [], editorialStrategyVersion: comparable[0]?.contentAttributes?.editorialStrategyVersion || 'legacy' },
+      proposedChange: { ...candidate.proposedChange, comparableCohortRequired: cohort }
+    })));
     const saved = [];
     for (const candidate of candidates) {
       saved.push(await this.db.saveLearningRecommendation({
@@ -194,6 +220,8 @@ class ChannelLearningEngine {
   }
 
   buildDimensionRecommendations(snapshots) {
+    const cohorts = this.cohortGroups(snapshots);
+    if (cohorts.length > 1) return cohorts.flatMap(([_key, comparable]) => this.buildDimensionRecommendations(comparable));
     const dimensions = [
       { key: 'format', metric: 'performanceScore', label: 'format', minimumDifference: 10 },
       { key: 'length', metric: 'retention', label: 'video length', minimumDifference: 8 },
@@ -233,6 +261,8 @@ class ChannelLearningEngine {
   }
 
   buildChannelRecommendations(snapshots) {
+    const cohorts = this.cohortGroups(snapshots);
+    if (cohorts.length > 1) return cohorts.flatMap(([_key, comparable]) => this.buildChannelRecommendations(comparable));
     const sufficientlyExposed = snapshots.filter(snapshot => this.number(snapshot.metrics?.impressions) >= 100);
     if (sufficientlyExposed.length < 2) return [];
     const averageCTR = this.average(sufficientlyExposed.map(item => this.number(item.metrics.ctr)));
@@ -263,6 +293,8 @@ class ChannelLearningEngine {
   }
 
   buildOutcomeRecommendations(snapshots, strategy = {}) {
+    const cohorts = this.cohortGroups(snapshots);
+    if (cohorts.length > 1) return cohorts.flatMap(([_key, comparable]) => this.buildOutcomeRecommendations(comparable, strategy));
     const goal = this.outcomeGoal(strategy);
     if (!goal || snapshots.length < 4) return [];
     const eligible = snapshots.filter(snapshot => this.outcomeMetricValue(snapshot, goal) !== null);
@@ -315,6 +347,8 @@ class ChannelLearningEngine {
     const preferred = this.preferredSnapshotPerVideo(snapshots);
     return {
       measuredVideos: preferred.length,
+      cohorts: this.cohortGroups(preferred).map(([key, snapshots]) => ({ key, measuredVideos: snapshots.length })),
+      baselinePolicy: 'Aggregate overview only. Recommendations compare matching editorial era, content pillars, narrative mode, format family and surface; legacy records remain separate.',
       snapshotCount: snapshots.length,
       baseline: this.calculateBaseline(preferred),
       windows: snapshots.reduce((counts, snapshot) => {

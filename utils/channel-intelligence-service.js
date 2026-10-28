@@ -4,9 +4,10 @@ const { ContentStrategyAgent } = require('../agents/content-strategy-agent');
 const { CredentialManager } = require('./credential-manager');
 const { parseYouTubeFeed } = require('./youtube-metadata-validator');
 const { ScriptWriterAgent } = require('../agents/script-writer-agent');
+const { CONTENT_PILLARS, DEFAULT_EDITORIAL_METADATA, EVIDENCE_POLICY, inferContentPillars } = require('./channel-editorial-context');
 
 const CHANNEL = 'default';
-const CATEGORIES = ['direct_psychology', 'adjacent_visual'];
+const CATEGORIES = ['direct_psychology', 'human_history_evolution', 'archaeology_science', 'adjacent_visual'];
 const REVIEW_STATES = ['METADATA_INSPECTED', 'THUMBNAIL_INSPECTED', 'FULL_VIDEO_REVIEWED', 'CREATIVE_LESSON_SAVED'];
 const hash = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const now = () => new Date().toISOString();
@@ -137,6 +138,41 @@ STORY_SEEDS.push(
     terms: ['decision fatigue'], lessonKeys: ['decision_fatigue'] }
 );
 
+STORY_SEEDS.push(
+  { key: 'paleolithic_sewing', topic: 'Paleolithic sewing technology and clothing reconstruction', title: 'The Stitch That Kept the Cold Out',
+    pillars: ['human_history_evolution', 'science_human_nature'], narrativeMode: 'evidence_grounded_reconstruction', editorialVersion: 'mind_decode_us_v1', primarySourceKeys: ['paleolithic_needles'],
+    audienceProblem: 'How could a tiny sewing tool change what a hide garment could do?',
+    premise: 'A clearly labelled illustrative camp scene follows an unnamed maker trying to close a gap in a hide covering. The story moves from the visible seam to real Paleolithic sewing evidence, separating the surviving tool from the garment we can only reconstruct.',
+    hook: 'The hide was thick. The gap between its edges was the problem. What could a tiny needle change?',
+    conflict: 'In the dramatized scene, a covering must still allow movement while closing a troublesome gap; the archaeological evidence cannot tell us this maker’s exact garment or conversation.',
+    payoff: 'A close-up seam becomes a way to understand sewing technology, while the final reveal distinguishes the real artifact record from the imagined scene.',
+    scenes: ['Labelled illustrative reconstruction: original stickman maker holds a hide seam against wind', 'Purposeful close-up of a needle eye and joining edges', 'Evidence card distinguishes surviving sewing tools from inferred garments', 'The scene returns with a repaired seam; uncertain details remain labelled'],
+    packaging: 'One small original needle illustration beside a conspicuous seam in a rich cold-weather setting. No claim of the first needle, exact garment, or copied competitor composition.',
+    terms: ['paleolithic sewing', 'eyed needles', 'prehistoric clothing'], lessonKeys: ['paleolithic_sewing'],
+    reconstruction: { established_evidence: ['Paleolithic eyed needles and sewing tools are documented archaeological artifacts.'], scholarly_interpretation: ['The cited review discusses tailoring, layered clothing and adornment as possible functions and developments.'], uncertain_or_debated: ['Exact garments, individual makers, first inventions and this camp episode are not established by those tools alone.'], dramatized_illustration: ['The unnamed maker, weather, repair attempt and scene sequence are original illustrative reconstruction; no invented ancient dialogue.'] } },
+  { key: 'altitude_adaptation', topic: 'Human high-altitude adaptation and Denisovan-related genetic evidence', title: 'The Mountain That Made Air Feel Smaller',
+    pillars: ['science_human_nature', 'human_history_evolution'], narrativeMode: 'scientific_explainer', editorialVersion: 'mind_decode_us_v1', primarySourceKeys: ['epas1_adaptation'],
+    audienceProblem: 'Why does a familiar physical task change at altitude, and what can population genetics explain about adaptation?',
+    premise: 'An explicitly fictional present-day walker pauses on a mountain path. Her question leads into a scientific investigation of high-altitude adaptation and EPAS1 evidence, without assigning her a genotype or inventing an ancient encounter.',
+    hook: 'The next bend looked close. Her breathing told a different story. What changes when the mountain changes the conditions?',
+    conflict: 'The walker’s expectations meet a different environment; the explainer must separate individual experience from population-level evidence.',
+    payoff: 'The answer connects environment and human evolutionary history, while showing why one genetic finding is not a complete explanation of an individual person.',
+    scenes: ['Original stickman walker pauses on a mountain trail in a rich landscape', 'A short supporting diagram frames the environmental question without diagnosing the walker', 'Scientific evidence panel explains the population-level EPAS1 finding', 'Return to the walker, with genetic interpretation and unknown ancestral details clearly distinguished'],
+    packaging: 'A small expressive stickman and a large mountain path, with a purposeful close-up of effort; avoid medical promises, population hierarchies and invented ancestral scenes.',
+    terms: ['high altitude adaptation', 'epas1', 'denisovan'], lessonKeys: ['altitude_adaptation'],
+    reconstruction: { established_evidence: ['The cited study reports EPAS1 genetic patterns in sampled populations and Denisovan-related sequence evidence.'], scholarly_interpretation: ['The study interprets these patterns as adaptive introgression relevant to high-altitude environments.'], uncertain_or_debated: ['Do not infer the fictional walker’s genes, exact ancestral meetings, dates or a single-gene explanation of all altitude responses.'], dramatized_illustration: ['The present-day walker is an original illustrative character, not a scientific case report or a reconstructed ancient person.'] } },
+  { key: 'attribution_context', topic: 'Fundamental attribution error and missing situational context', title: 'The Stranger Leo Had Already Judged',
+    pillars: ['psychology_behavior'], narrativeMode: 'fictional_everyday', editorialVersion: 'mind_decode_us_v1',
+    audienceProblem: 'Why do we turn one frustrating moment into a confident story about a stranger’s character?',
+    premise: 'Leo sees a stranger hold a lift and decides they are careless. A second view of the same moment reveals information outside his frame, turning a quick judgment into a question about the situation.',
+    hook: 'Leo had already decided what kind of person the stranger was. Then the lift doors opened wider.',
+    conflict: 'Leo wants a simple explanation for his delay, but his certainty outruns what he actually saw.',
+    payoff: 'The story replaces a complete character verdict with one more question, without pretending every inconsiderate action has an innocent explanation.',
+    scenes: ['Original expressive stickman Leo watches a held lift door', 'A close-up makes his quick interpretation visible', 'The frame widens to reveal a missing situational detail', 'The same action is replayed with a more cautious interpretation'],
+    packaging: 'One lift doorway shown in a narrow and wider view with original character designs; no diagnosis or universal claim.',
+    terms: ['fundamental attribution error', 'situational context'], lessonKeys: ['attribution_context'] }
+);
+
 const SUBJECT_RULES = {
   spotlight: /spotlight effect|social anxiety|self consciousness/i,
   boundaries: /people.pleas|saying no|say no|say yes|boundar/i,
@@ -145,7 +181,10 @@ const SUBJECT_RULES = {
   dissonance: /cognitive dissonance|self.justification/i,
   diffusion: /bystander effect|diffusion of responsibility/i,
   memory: /reconstructive memory|memory distortion/i,
-  decision_fatigue: /decision fatigue/i
+  decision_fatigue: /decision fatigue/i,
+  paleolithic_sewing: /paleolithic sewing|eyed needles|prehistoric clothing/i,
+  altitude_adaptation: /epas1|high.altitude adaptation|denisovan.*adaptation/i,
+  attribution_context: /fundamental attribution error|situational context/i
 };
 function subjectKeys(value) { return Object.entries(SUBJECT_RULES).filter(([_key, rule]) => rule.test(value)).map(([key]) => key); }
 function evidenceAge(value) { return value && Number.isFinite(Date.parse(value)) ? Math.max(0, (Date.now() - Date.parse(value)) / 86400000) : null; }
@@ -226,12 +265,13 @@ class ChannelIntelligenceService {
     const profile = await this.db.getChannelProfile();
     if (!profile.revision) {
       await this.db.saveChannelProfile({
-        channelName: profile.channel_name === 'My YouTube Channel' ? 'Inside the Pattern' : profile.channel_name,
-        language: 'English', defaultStyle: 'story',
-        targetAudience: profile.target_audience === 'General audience' ? 'English-speaking viewers curious about psychology and everyday human behavior' : profile.target_audience,
-        editorialDirection: 'Psychology and everyday human behavior, told through original stories with conflict, action, reaction, consequence and payoff.',
-        creativePreferences: 'Original attractive illustrated storytelling. Consistent characters and props; clean 16:9 artwork. No generic intros, invented authority, giant text overlays or repeated-image cycling.',
-        visualStyle: profile.visual_style === 'Clean, high-contrast, and readable' ? 'Original full-frame illustrated storytelling' : profile.visual_style,
+        channelName: profile.channel_name === 'My YouTube Channel' ? 'Mind Decode US' : profile.channel_name,
+        language: 'English', defaultStyle: 'explainer',
+        targetAudience: profile.target_audience === 'General audience' ? 'English-speaking viewers curious about human history, psychology and science' : profile.target_audience,
+        editorialDirection: 'Human History, Psychology and Science through original stickman-animated storytelling.',
+        creativePreferences: 'Original expressive stickman characters, rich environments, clear historical settings where justified, meaningful actions and props, purposeful close-ups and visual progression. Normally aim for 80–90% main-story illustration screen time, flexibly, with supporting diagrams where useful. Preserve approved character references. No copied compositions, generic intros, invented authority, giant overlays or repeated-image cycling.',
+        editorialMetadata: DEFAULT_EDITORIAL_METADATA,
+        visualStyle: profile.visual_style === 'Clean, high-contrast, and readable' ? 'Original expressive stickman animation with rich settings, meaningful props and purposeful visual progression' : profile.visual_style,
         timezone: 'Asia/Karachi'
       });
     }
@@ -251,7 +291,7 @@ class ChannelIntelligenceService {
   }
   async addReference(input = {}) {
     const parsed = parseYouTubeReference(input.url);
-    if (!CATEGORIES.includes(input.category)) fail('Choose direct psychology or adjacent visual reference.');
+    if (!CATEGORIES.includes(input.category)) fail('Choose a supported psychology, history/evolution, archaeology/science or adjacent illustrated reference category.');
     const notes = text(input.notes || '', 4000, 'Notes');
     const id = `reference_${hash([CHANNEL, parsed.url]).slice(0, 24)}`;
     await this.db.executeQuery(`INSERT OR IGNORE INTO channel_references
@@ -363,8 +403,10 @@ class ChannelIntelligenceService {
     const finding = text(input.finding, 2000, 'Creative finding');
     const application = text(input.application, 2000, 'Original application');
     const uncertainty = text(input.uncertainty, 1000, 'Uncertainty');
-    const topic = text(input.topic, 200, 'Relevant psychology topic');
+    const topic = text(input.topic, 200, 'Relevant topic');
     const creativeDecision = this.validateCreativeDecision(input.creativeDecision);
+    const profile = await this.db.getChannelProfile();
+    const targetSeed = STORY_SEEDS.find(seed => seed.key === creativeDecision?.targetTheme);
     const observer = input.observer === 'assistant' ? 'assistant' : 'creator';
     if (!finding || !application || !uncertainty || !topic) fail('Finding, original application, topic and uncertainty are required.');
     const basis = input.basis;
@@ -380,6 +422,8 @@ class ChannelIntelligenceService {
         sourceUrl: reference.canonical_url, sourceTitle: reference.metadata.title || reference.external_id,
         retrievedAt: reference.metadata.retrievedAt || null, observedAt: now(), basis, topic, uncertainty,
         publishedAt: reference.metadata.publishedAt || null,
+        profileRevision: profile.revision, strategyVersion: profile.editorialMetadata?.strategyVersion || 'legacy',
+        contentPillars: targetSeed?.pillars || inferContentPillars(topic),
         kind: observer === 'assistant' ? 'assistant_metadata_observation' : 'creator_creative_observation',
         observer, creatorApproved: observer === 'creator', measuredAudienceResult: false,
         inspectionMethod: basis === 'METADATA_INSPECTED' ? 'public_metadata_text_analysis' : basis === 'CREATOR_NOTE' ? 'creator_note_only' : 'creator_review_attestation'
@@ -410,7 +454,11 @@ class ChannelIntelligenceService {
     const coveredSubjects = new Set([...published.flatMap(item => item.subjects || subjectKeys(item.title || '')), ...historical.flatMap(item => subjectKeys(item.historicalSubject || ''))]);
     const revision = await this.db.getRow('SELECT recorded_at FROM channel_profile_revisions WHERE channel_id = ? AND revision = ?', [CHANNEL, profile.revision]);
     const context = `${profile.editorial_direction} ${profile.target_audience} ${profile.goal}`;
-    if (!/psychology|human behavior|human behaviour/i.test(context)) {
+    const editorial = profile.editorialMetadata || {};
+    const activePillars = editorial.contentPillars || inferContentPillars(context);
+    const researchRaw = await this.db.getSetting('editorial_research_sources');
+    const researchSources = researchRaw ? JSON.parse(researchRaw) : [];
+    if (!activePillars.length) {
       await this.db.executeQuery("UPDATE content_ideas SET status = 'superseded' WHERE recommendation_key IS NOT NULL AND status = 'recommended'");
       return [];
     }
@@ -418,12 +466,14 @@ class ChannelIntelligenceService {
     const exclusions = [];
     const eligible = [];
     for (const seed of STORY_SEEDS) {
+      const pillars = seed.pillars || ['psychology_behavior'];
+      if (!pillars.some(id => activePillars.includes(id))) continue;
       if ((profile.bannedTopics || []).some(term => term.trim() && `${seed.title} ${seed.topic} ${seed.premise}`.toLowerCase().includes(term.toLowerCase().trim()))) continue;
       const keys = seed.lessonKeys || [seed.key];
       const repeats = keys.filter(key => coveredSubjects.has(key));
       const declined = feedback.find(item => item.theme === seed.key && ['reject', 'too_similar'].includes(item.decision));
       if (repeats.length || declined) {
-        exclusions.push({ theme: seed.key, title: seed.title, reason: declined ? 'Creator feedback excludes this mechanism.' : 'Same psychology mechanism appears in published or creator-provided historical subjects.', matchedSubjects: repeats,
+        exclusions.push({ theme: seed.key, title: seed.title, reason: declined ? 'Creator feedback excludes this mechanism.' : 'Same subject or mechanism appears in published or creator-provided historical subjects.', matchedSubjects: repeats,
           sourceVideoIds: published.filter(video => video.subjects?.some(key => repeats.includes(key))).map(video => video.videoId) });
         continue;
       }
@@ -432,14 +482,24 @@ class ChannelIntelligenceService {
         return (targeted ? targeted === seed.key : seed.terms.some(term => `${item.evidence.topic} ${item.title}`.toLowerCase().includes(term))) &&
           (item.evidence.basis === 'CREATOR_NOTE' || (evidenceAge(item.evidence.retrievedAt) !== null && evidenceAge(item.evidence.retrievedAt) <= 90));
       });
-      eligible.push({ seed, lessons });
+      const research = researchSources.filter(source => seed.primarySourceKeys?.includes(source.key) && source.url && source.retrievedAt);
+      eligible.push({ seed, lessons, research, pillars });
     }
     // Editorial ordering: actionable source-backed story decisions first, then distinct eligible mechanisms.
     // This is not a demand, SEO, CTR or performance score.
     const preference = key => ({ explore: 1, defer: -1 }[feedback.find(item => item.theme === key)?.decision] || 0);
-    eligible.sort((a, b) => preference(b.seed.key) - preference(a.seed.key) || Number(b.lessons.some(item => item.proposedChange.creativeDecision)) - Number(a.lessons.some(item => item.proposedChange.creativeDecision)));
+    const selected = [], coveredPillars = new Set();
+    const currentStrategy = item => Number(Boolean(editorial.strategyVersion && item.seed.editorialVersion === editorial.strategyVersion));
+    while (eligible.length && selected.length < 3) {
+      eligible.sort((a, b) => preference(b.seed.key) - preference(a.seed.key)
+        || currentStrategy(b) - currentStrategy(a)
+        || Number(Boolean(b.research.length)) - Number(Boolean(a.research.length))
+        || b.pillars.filter(id => !coveredPillars.has(id)).length - a.pillars.filter(id => !coveredPillars.has(id)).length
+        || Number(b.lessons.some(item => item.proposedChange.creativeDecision)) - Number(a.lessons.some(item => item.proposedChange.creativeDecision)));
+      const next = eligible.shift(); selected.push(next); next.pillars.forEach(id => coveredPillars.add(id));
+    }
     const selectionContext = { channelId: channel.channelId || null, coveredSubjects: [...coveredSubjects], published: published.map(item => ({ id: item.videoId, title: item.title, subjects: item.subjects, publishedAt: item.publishedAt })), feedback: feedback.filter(item => ['reject', 'too_similar'].includes(item.decision)).map(item => ({ theme: item.theme, decision: item.decision, note: item.note })) };
-    for (const { seed, lessons } of eligible.slice(0, 3)) {
+    for (const { seed, lessons, research, pillars } of selected) {
       const storyDecision = this.applyCreativeDecisions(seed, lessons);
       const evidence = [{
         sourceType: 'creator_channel_profile', channelId: CHANNEL, revision: profile.revision,
@@ -450,27 +510,33 @@ class ChannelIntelligenceService {
         title: item.evidence.sourceTitle, url: item.evidence.sourceUrl, retrievedAt: item.evidence.retrievedAt,
         observedAt: item.evidence.observedAt, basis: item.evidence.basis, publishedAt: item.evidence.publishedAt || null,
         finding: item.title, application: item.rationale, uncertainty: item.evidence.uncertainty, inspectionMethod: item.evidence.inspectionMethod
-      })), ...published.map(item => ({ sourceType: 'first_party_published_subject', title: item.title, url: item.url, retrievedAt: item.retrievedAt, publishedAt: item.publishedAt, basis: 'METADATA_INSPECTED', role: 'Avoid repeating an already published mechanism; not evidence of audience demand.' }))];
-      const fingerprint = hash([CHANNEL, seed, profile.revision, lessons.map(item => item.fingerprint), selectionContext]);
+      })), ...research.map(source => ({ ...source, sourceType: 'scholarly_research', role: 'Supports a bounded factual or interpretive claim; not audience demand or proof of a dramatized scene.' })), ...published.map(item => ({ sourceType: 'first_party_published_subject', title: item.title, url: item.url, retrievedAt: item.retrievedAt, publishedAt: item.publishedAt, basis: 'METADATA_INSPECTED', role: 'Avoid repeating an already published mechanism; not evidence of audience demand.' }))];
+      const fingerprint = hash([CHANNEL, seed, profile.revision, lessons.map(item => item.fingerprint), research, selectionContext]);
       const recommendationKey = `editorial_${seed.key}_${fingerprint}`;
       const id = `idea_${fingerprint.slice(0, 24)}`;
       const candidate = {
         ...seed, hook: storyDecision.hook, scenes: [storyDecision.visualBeat, ...seed.scenes.slice(1)], storyDecision,
         channelId: CHANNEL, profileRevision: profile.revision, evidence,
-        fit: `An everyday ${seed.topic} conflict told through action, reaction, consequence and payoff, following ${profile.channel_name}’s creator brief.`,
+        fit: `${profile.channel_name}: ${pillars.map(id => CONTENT_PILLARS.find(pillar => pillar.id === id)?.label).join(' + ')} through ${editorial.visualPolicy?.format === 'original_stickman_animation' ? 'original stickman storytelling' : 'original illustrated storytelling'}. The question, situation and payoff follow the creator brief.`,
+        pillars, narrativeMode: seed.narrativeMode || 'fictional_everyday', reconstruction: seed.reconstruction || null,
+        visualPolicy: editorial.visualPolicy || null, evidencePolicy: editorial.evidencePolicy || EVIDENCE_POLICY,
+        identityBinding: editorial.identityBinding || null, strategyVersion: editorial.strategyVersion || 'legacy',
         label: 'Provisional · local editorial candidate',
         freshness: { profileRecordedAt: revision?.recorded_at || null, channelRetrievedAt: channel.retrievedAt || null, publicEvidenceRetrievedAt: lessons.map(item => item.evidence.retrievedAt).filter(Boolean) },
-        uncertainty: ['No live demand, search-volume, CTR or retention evidence is available for this recommendation.', 'The story is fictional and original; its psychological explanation needs factual research before production.', ...lessons.map(item => item.evidence.uncertainty)],
+        uncertainty: ['No live demand, search-volume, CTR or retention evidence is available for this recommendation.',
+          seed.reconstruction ? 'Illustrative scenes are not recovered historical events or individual scientific cases. Full source-level checks are required before script claims; no invented discoveries, dates or dialogue.' : 'The story is fictional and original; its psychological explanation needs factual research before production.',
+          ...research.map(item => item.uncertainty), ...lessons.map(item => item.evidence.uncertainty)],
         learningIds: lessons.map(item => item.id), createdAt: now(), schemaVersion: 2,
         selectionReasons: [coveredSubjects.size ? 'Different mechanism from the current published/historical subject catalog.' : 'No published subject catalog is available; originality coverage is incomplete.',
-          lessons.length ? `${lessons.length} relevant recent observation(s); their uncertainty is retained.` : 'No recent applicable competitor lesson; editorial brief only.',
+          research.length ? `${research.length} scholarly source(s) support bounded claims; reconstruction remains labelled.` : lessons.length ? `${lessons.length} relevant recent observation(s); their uncertainty is retained.` : 'No recent applicable competitor lesson; editorial brief and publication coverage only.',
+          'Pillar diversity is considered among relevant eligible candidates; no fixed one-card-per-pillar quota.',
           storyDecision.appliedLessons.length ? 'A saved lesson changes a concrete opening action and consequence.' : 'Original visible story beats are available for creator review.'],
         selectionContext, exclusions, strongestProvisional: candidates.length === 0,
         editorialDirection: profile.editorial_direction, creativePreferences: profile.creative_preferences, language: profile.language
       };
       await this.db.executeQuery(`INSERT OR IGNORE INTO content_ideas
-        (id, topic, angle, style, status, rationale, planning_context, recommendation_key) VALUES (?, ?, ?, 'story', 'recommended', ?, ?, ?)`,
-      [id, seed.title, seed.topic, candidate.fit, JSON.stringify(candidate), recommendationKey]);
+        (id, topic, angle, style, status, rationale, planning_context, recommendation_key) VALUES (?, ?, ?, ?, 'recommended', ?, ?, ?)`,
+      [id, seed.title, seed.topic, candidate.narrativeMode === 'fictional_everyday' ? 'story' : 'explainer', candidate.fit, JSON.stringify(candidate), recommendationKey]);
       await this.db.executeQuery("UPDATE content_ideas SET status = 'recommended' WHERE recommendation_key = ? AND status = 'superseded'", [recommendationKey]);
       const row = await this.db.getRow('SELECT * FROM content_ideas WHERE recommendation_key = ?', [recommendationKey]);
       candidates.push({ id: row.id, status: row.status, ...JSON.parse(row.planning_context), strongestProvisional: candidates.length === 0 });
@@ -511,6 +577,7 @@ class ChannelIntelligenceService {
     const requiresReReview = selected ? !(await this.recommendations()).some(item => item.id === selected.id) : false;
     return {
       channelId: CHANNEL, profileRevision: profile.revision, language: profile.language,
+      editorialMetadata: profile.editorialMetadata || {},
       editorialDirection: profile.editorial_direction, creativePreferences: profile.creative_preferences,
       creatorReviewedCandidate: selected,
       storyDecision: requiresReReview ? null : selected?.storyDecision || null,
@@ -524,6 +591,7 @@ class ChannelIntelligenceService {
   async previewRecommendation(id, save = false) {
     const candidate = await this.reviewRecommendation(id);
     const creativeContext = { profileRevision: candidate.profileRevision, language: candidate.language, creatorReviewedCandidate: candidate,
+      editorialMetadata: (await this.db.getChannelProfile()).editorialMetadata || {},
       storyDecision: candidate.storyDecision, sourceTrace: candidate.storyDecision.appliedLessons, previewOnly: true, requiresReReview: false };
     const request = ScriptWriterAgent.prepareScriptRequest({ topic: candidate.title, contentType: 'Story', creativeContext }, { preview: true });
     const preview = { at: now(), method: 'deterministic_real_script_request_consumer', modelUsed: false, creatorApproval: false,
@@ -541,7 +609,8 @@ class ChannelIntelligenceService {
       this.listReferences(), this.learning.getCreativeMemory(CHANNEL), this.recommendations(), this.db.getChannelProfile(), this.getChannelEvidence()
     ]);
     const active = references.filter(item => !item.archived);
-    return { profile, references, memory, recommendations, channel,
+    return { profile, references, memory, recommendations, channel, taxonomy: CONTENT_PILLARS,
+      storyThemes: STORY_SEEDS.map(seed => ({ key: seed.key, title: seed.title })),
       coverage: {
         tracked: active.length, archived: references.length - active.length,
         ...Object.fromEntries(REVIEW_STATES.map(state => [state, active.filter(item => item.reviewStates[state]).length])),

@@ -123,6 +123,7 @@ Details are in the [feature guide](docs/features.md#automation-schedule).
 
 ## Docs
 
+- [Mind Decode US rebrand](docs/mind-decode-us-rebrand.md): confirmed existing-channel identity, three content pillars, evidence-grounded story planning, original stickman direction and desktop verification.
 - [Inside the Pattern milestone 1.5](docs/inside-the-pattern-milestone-1.5.md): verified public channel context, genuine reference evidence, repetition avoidance and source-traced creative decisions.
 - [Inside the Pattern milestone 1](docs/inside-the-pattern-milestone-1.md): private source preservation, competitor research, provisional story cards, local learning, and verification.
 - [Feature guide](docs/features.md): a walkthrough of every studio and gate.

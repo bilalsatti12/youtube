@@ -31,7 +31,7 @@
 
   /* ---------- 1. View choreography ---------- */
   const VIEW_META = {
-    overview: ['INSIDE THE PATTERN', 'Find the next story.', 'Home'],
+    overview: ['CHANNEL HOME', 'Find the next story.', 'Home'],
     references: ['CHANNEL INTELLIGENCE', 'Learn from the pattern.', 'Competitor desk'],
     operator: ['AUTONOMOUS OPERATOR', 'Give YouTube Automation Agent the strategy.', 'Operator'],
     pipeline: ['CONTENT OPERATIONS', 'From idea to published.', 'Pipeline'],
@@ -48,7 +48,7 @@
       const changed = view !== currentView;
       currentView = view;
       baseSwitchView(view);
-      document.title = `${VIEW_META[view][2]} · YouTube Automation Agent`;
+      document.title = `${VIEW_META[view][2]} · ${ui.state?.profile?.channel_name || 'Creator Studio'}`;
       if (changed) window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
     };
   }

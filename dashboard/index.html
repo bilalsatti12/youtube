@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#06080c">
-  <title>YouTube Automation Studio</title>
+  <title>Mind Decode US Studio</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff4d5e'/%3E%3Cpath d='M12 9.5v13l11-6.5z' fill='white'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -41,7 +41,7 @@
     <main>
       <header class="topbar">
         <div>
-          <p class="eyebrow" id="view-eyebrow">INSIDE THE PATTERN</p>
+          <p class="eyebrow" id="view-eyebrow">MIND DECODE US</p>
           <h1 id="view-title">Find the next story.</h1>
         </div>
         <div class="top-actions">
@@ -55,7 +55,7 @@
 
       <section id="overview-view" class="view active">
         <section class="intelligence-home" aria-labelledby="recommendation-heading">
-          <div class="section-intro"><div><p class="eyebrow">INSIDE THE PATTERN · EDITORIAL INTELLIGENCE</p><h2 id="recommendation-heading">Three stories worth exploring.</h2><p>Original provisional candidates from your creator brief and saved observations. Review a story before production.</p></div><button class="button secondary" data-go="references">Research coverage →</button></div>
+          <div class="section-intro"><div><p class="eyebrow" id="channel-editorial-label">MIND DECODE US · EDITORIAL INTELLIGENCE</p><h2 id="recommendation-heading">Three stories worth exploring.</h2><p>Original provisional candidates across human history, psychology and science. Review the evidence and story before production.</p></div><button class="button secondary" data-go="references">Research coverage →</button></div>
           <div id="home-recommendations" class="recommendation-grid" aria-live="polite"><p class="empty">Loading channel recommendations…</p></div>
         </section>
         <div id="setup-banner" class="setup-banner hidden"><div><strong>Finish setup to activate your agents</strong><p>The operator console is ready, but generation and publishing stay disabled until credentials are configured.</p></div><code>npm run walkthrough</code></div>
@@ -278,10 +278,18 @@
       <section id="settings-view" class="view">
         <div class="section-intro"><div><h2>Channel setup</h2><p>These guardrails guide every agent in the pipeline.</p></div></div>
         <p id="profile-revision" class="callout">Creator preferences are versioned separately from measured audience results.</p>
+        <p id="profile-identity-status" class="callout"></p>
         <form id="profile-form" class="panel settings-form">
           <div class="form-grid">
             <label><span>Channel name</span><input name="channelName" maxlength="120" required></label>
             <label><span>Primary language</span><input name="language" maxlength="80" required></label>
+            <label class="full-row"><span>Canonical channel description · local preference</span><textarea name="channelDescription" maxlength="5000" rows="9"></textarea><small>Saving this does not change public YouTube metadata.</small></label>
+            <fieldset class="full-row pillar-options"><legend>Content pillars · interdisciplinary topics may use several</legend>
+              <label><input type="checkbox" name="contentPillars" value="human_history_evolution"> Human History & Evolution</label>
+              <label><input type="checkbox" name="contentPillars" value="psychology_behavior"> Psychology & Human Behavior</label>
+              <label><input type="checkbox" name="contentPillars" value="science_human_nature"> Science Behind Human Nature</label>
+            </fieldset>
+            <label><span>Weekly publication target</span><input name="cadenceTargetPerWeek" type="number" min="1" max="7"><small>Creator target, not measured publishing cadence.</small></label>
             <label class="full-row"><span>Editorial direction</span><textarea name="editorialDirection" maxlength="4000" rows="3"></textarea></label>
             <label class="full-row"><span>Creative preferences</span><textarea name="creativePreferences" maxlength="4000" rows="3"></textarea><small>Creator preferences guide planning; they are not measured audience findings.</small></label>
             <label><span>Default format</span><select name="defaultStyle"><option value="explainer">Explainer</option><option value="tutorial">Tutorial</option><option value="list">List</option><option value="review">Review</option><option value="story">Story</option></select></label>

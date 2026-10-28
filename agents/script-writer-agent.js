@@ -1,15 +1,25 @@
 const { Logger } = require('../utils/logger');
 const { AITextService } = require('../utils/ai-text-service');
+const { editorialPillars, editorialNarrativeMode, EVIDENCE_TIERS, EVIDENCE_POLICY, VISUAL_POLICY } = require('../utils/channel-editorial-context');
 
 class ScriptWriterAgent {
   static prepareScriptRequest(strategy, { preview = false } = {}) {
     const context = strategy.creativeContext || {};
-    const candidate = context.creatorReviewedCandidate;
+    const candidate = context.requiresReReview ? null : context.creatorReviewedCandidate;
     const decision = context.storyDecision || candidate?.storyDecision;
+    const editorial = context.editorialMetadata || strategy.editorialMetadata || {};
     const usable = candidate && decision && !context.requiresReReview && (preview || candidate.creatorReview);
     return {
       topic: strategy.topic, language: context.language || 'English', profileRevision: context.profileRevision || null,
       previewOnly: preview, productionAuthorized: false,
+      contentPillars: candidate?.pillars || editorialPillars(strategy),
+      narrativeMode: candidate?.narrativeMode || editorialNarrativeMode(strategy),
+      editorialStrategyVersion: editorial.strategyVersion || 'legacy',
+      identityBinding: editorial.identityBinding || { status: 'unlinked_pending_creator_confirmation' },
+      visualPolicy: editorial.visualPolicy || VISUAL_POLICY,
+      evidencePolicy: editorial.evidencePolicy || EVIDENCE_POLICY,
+      evidenceClasses: candidate?.reconstruction || { established_evidence: [], scholarly_interpretation: [], uncertain_or_debated: ['Factual explanations still require supplied supporting sources.'], dramatized_illustration: ['Everyday characters and situations are fictional illustrations.'] },
+      researchSources: (candidate?.evidence || strategy.researchSources || []).filter(source => source.sourceType === 'scholarly_research'),
       storyPlan: usable ? {
         openingAction: decision.openingAction, openingHook: decision.hook, immediateConsequence: decision.immediateConsequence,
         characterConflict: candidate.conflict, payoff: decision.payoff,
@@ -68,6 +78,10 @@ class ScriptWriterAgent {
     try {
       this.logger.info(`Generating script for: ${strategy.topic}`);
       strategy.scriptRequestContext = ScriptWriterAgent.prepareScriptRequest(strategy);
+      strategy.visualPolicy = strategy.scriptRequestContext.visualPolicy;
+      if (strategy.scriptRequestContext.narrativeMode !== 'fictional_everyday' && !strategy.scriptRequestContext.researchSources.length) {
+        throw new Error('Historical/scientific script planning requires supplied scholarly sources; no script was created.');
+      }
       
       const template = this.templates[strategy.contentType.toLowerCase()] || this.templates.explainer;
       const aiScript = await this.generateScriptWithAI(strategy, template);
@@ -79,6 +93,9 @@ class ScriptWriterAgent {
       }
       
       this.logger.info('Using template script generation');
+      if (strategy.scriptRequestContext.narrativeMode !== 'fictional_everyday') {
+        throw new Error('Historical/scientific narration cannot use a generic fictional template. Retain the evidence-grounded planning request for factual review; no script was created.');
+      }
       // Generate script components
       const hook = strategy.scriptRequestContext.storyPlan
         ? { text: strategy.scriptRequestContext.storyPlan.openingHook, type: 'reviewed_story_opening' }
@@ -128,7 +145,10 @@ class ScriptWriterAgent {
       return null;
     }
 
-    const prompt = `You are writing a YouTube script plan for an illustrated psychology and human-behavior storytelling channel.
+    const suppliedSources = [...(strategy.researchSources || []), ...(strategy.scriptRequestContext || ScriptWriterAgent.prepareScriptRequest(strategy)).researchSources];
+    const prompt = `You are writing an original stickman-animated explainer plan for the creator's human history, psychology and science channel.
+Support fictional everyday situations and evidence-grounded historical/scientific reconstruction. Begin with an interesting question or situation. Question → Situation → Discovery/Conflict → Explanation → Consequence → Payoff is a flexible guide, not a compulsory identical beat count.
+For historical/scientific topics, label established evidence, scholarly interpretation, uncertainty/debate and dramatized illustrations. Never invent archaeological discoveries, dates, ancient dialogue or scientific certainty.
 Return only valid JSON with this exact shape:
 {
   "title": "compelling title under 100 characters",
@@ -139,6 +159,9 @@ Return only valid JSON with this exact shape:
       "content": ["spoken narration sentences for this beat"],
       "duration": 20,
       "visualType": "story_scene|supporting_diagram",
+      "evidenceTier": "established_evidence|scholarly_interpretation|uncertain_or_debated|dramatized_illustration",
+      "sourceUrls": ["exact supplied scholarly source URLs, where applicable"],
+      "reconstructionNote": "what is reconstructed, uncertain or dramatized in this scene",
       "characterRef": "character reference and wardrobe continuity",
       "setting": "specific physical setting and lighting",
       "action": "clear physical action happening in frame",
@@ -168,11 +191,11 @@ Editorial rationale: ${strategy.planRationale || 'fit the selected topic and aud
 Channel constraints: ${strategy.channelConstraints || 'none beyond the factual-safety rules below'}
 Preferred call to action: ${strategy.callToAction || 'invite the viewer to subscribe'}
 Keywords: ${(strategy.keywords || []).join(', ')}
-Research sources: ${JSON.stringify(strategy.researchSources || [])}
+Research sources: ${JSON.stringify(suppliedSources)}
 Channel-specific planning context: ${JSON.stringify(strategy.creativeContext || {})}
 Structured script request (use its concrete first action, consequence and scene order when available): ${JSON.stringify(strategy.scriptRequestContext || ScriptWriterAgent.prepareScriptRequest(strategy))}
 Use the creator-reviewed story premise and relevant saved creative observations as planning hypotheses. Keep them distinct from factual research and measured audience results. Preserve source references and uncertainty. Do not copy a reference creator's script or artwork.
-Maintain approximately 80-90% illustrated story scenes (visualType: "story_scene") and 10-20% clean supporting diagrams (visualType: "supporting_diagram") only where useful. Never use generic YouTube greetings ("Hey everyone, welcome back to the channel"), fake personal credibility statements ("After working with hundreds of people"), or spoken "Section N" headings. Avoid fabricated statistics, unsupported claims, and fake urgency. List every externally verifiable factual claim in claims. Use only exact URLs from Research sources; use an empty sourceUrls array when the supplied sources do not support a claim.`;
+Normally aim for about 80–90% meaningful main-story illustration SCREEN TIME, using supporting diagrams where helpful. This is a flexible creative preference, not an image-count, scene-count or editing quota. Use original expressive stickman characters, rich justified settings, meaningful props/actions, purposeful close-ups and visual progression. Preserve approved character references and never copy competitor designs or compositions. Never use generic YouTube greetings ("Hey everyone, welcome back to the channel"), fake personal credibility statements ("After working with hundreds of people"), or spoken "Section N" headings. Avoid fabricated statistics, unsupported claims, and fake urgency. List every externally verifiable factual claim in claims. Use only exact URLs from supplied Research sources or the structured request's scholarly sources; use an empty sourceUrls array when those sources do not support a claim.`;
 
     try {
       const response = await this.aiTextService.generateText(prompt, {
@@ -180,7 +203,7 @@ Maintain approximately 80-90% illustrated story scenes (visualType: "story_scene
         temperature: 0.7
       });
       const parsed = this.parseAIJsonResponse(response);
-      const sections = this.normalizeAISections(parsed.sections, strategy);
+      const sections = this.normalizeAISections(parsed.sections, { ...strategy, researchSources: suppliedSources });
 
       if (!parsed.title || !parsed.hook || sections.length === 0) {
         throw new Error('AI script response missing required fields');
@@ -201,7 +224,7 @@ Maintain approximately 80-90% illustrated story scenes (visualType: "story_scene
         tone: template.tone,
         pacing: template.pacing,
         keywords: strategy.keywords || [],
-        claims: this.normalizeAIClaims(parsed.claims, strategy.researchSources || []),
+        claims: this.normalizeAIClaims(parsed.claims, suppliedSources),
         metadata: {
           strategy,
           generatedAt: new Date().toISOString(),
@@ -264,6 +287,10 @@ Maintain approximately 80-90% illustrated story scenes (visualType: "story_scene
           content,
           duration: parseInt(section.duration, 10) || 20,
           visualType: section.visualType === 'supporting_diagram' ? 'supporting_diagram' : 'story_scene',
+          evidenceTier: EVIDENCE_TIERS.includes(section.evidenceTier) ? section.evidenceTier : 'uncertain_or_debated',
+          evidenceStatus: 'proposed_unverified',
+          sourceUrls: (Array.isArray(section.sourceUrls) ? section.sourceUrls : []).filter(url => (strategy.researchSources || []).some(source => source.url === url)),
+          reconstructionNote: String(section.reconstructionNote || 'Scene classification is proposed and requires creator/factual review.').slice(0, 2000),
           characterRef: section.characterRef ? String(section.characterRef).trim() : '',
           setting: section.setting ? String(section.setting).trim() : '',
           action: section.action ? String(section.action).trim() : '',
