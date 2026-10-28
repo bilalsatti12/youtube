@@ -68,7 +68,8 @@ class SystemTest {
       { name: 'Engagement AI Provider Wiring', test: () => this.testEngagementAIProviderWiring() },
       { name: 'Engagement Sync Schedule', test: () => this.testEngagementSyncSchedule() },
       { name: 'Growth Experiment Refresh Schedule', test: () => this.testGrowthExperimentRefreshSchedule() },
-      { name: 'Inside the Pattern Rebuild (Flow Pre-Render, Story Beats, Clean Render & Backup)', test: () => this.testInsideThePatternRebuild() }
+      { name: 'Inside the Pattern Rebuild (Flow Pre-Render, Story Beats, Clean Render & Backup)', test: () => this.testInsideThePatternRebuild() },
+      { name: 'Inside the Pattern Channel Intelligence', test: () => require('./scripts/tests/channel-intelligence.test').testChannelIntelligence() }
     ];
 
     let passed = 0;
@@ -2226,6 +2227,7 @@ class SystemTest {
     }
 
     const pipeline = new YouTubeAutomationAgent();
+    pipeline.getChannelIntelligence = async () => ({ getPlanningContext: async () => ({}) });
     pipeline.db = {
       getChannelProfile: async () => ({}),
       saveProductionData: async data => data.id,

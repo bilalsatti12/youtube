@@ -123,6 +123,7 @@ Details are in the [feature guide](docs/features.md#automation-schedule).
 
 ## Docs
 
+- [Inside the Pattern milestone 1](docs/inside-the-pattern-milestone-1.md): private source preservation, competitor research, provisional story cards, local learning, and verification.
 - [Feature guide](docs/features.md): a walkthrough of every studio and gate.
 - [AI providers](docs/providers.md): text, narration, image, and video providers with keys and limits.
 - [API reference](docs/api.md): every HTTP route the dashboard server exposes, for example `POST /generate` with `x-api-key`.

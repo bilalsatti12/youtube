@@ -8,6 +8,8 @@ yarn-error.log*
 .env
 .env.local
 .env.production
+.env.*
+!.env.example
 config/credentials.json
 config/tokens.json
 config/*.key
@@ -22,6 +24,7 @@ config/*.pem
 # Database
 data/*.db
 data/*.sqlite
+data/*.sqlite3
 data/*.db-journal
 *.db-shm
 *.db-wal

@@ -3,6 +3,17 @@ const { Logger } = require('./logger');
 const { SceneRetentionEngine } = require('./scene-retention-engine');
 
 class ChannelLearningEngine {
+  async saveCreativeObservation(observation) {
+    // Explicit creator input is reusable memory, never an official performance measurement.
+    const result = await this.db.saveLearningRecommendation({ ...observation, category: 'creative_observation', confidence: 'low' });
+    return this.db.reviewLearningRecommendation(result.id, 'approved');
+  }
+
+  async getCreativeMemory(channelId = 'default') {
+    const rows = await this.db.getAllRows("SELECT * FROM learning_recommendations WHERE category = 'creative_observation' AND status = 'approved' ORDER BY created_at, id");
+    return rows.map(row => this.db.parseLearningRecommendation(row)).filter(item => item.evidence.channelId === channelId);
+  }
+
   constructor(db) {
     this.db = db;
     this.logger = new Logger('ChannelLearning');
@@ -294,12 +305,13 @@ class ChannelLearningEngine {
   }
 
   async getSummary() {
-    const [snapshots, recommendations, retentionSnapshots, strategy] = await Promise.all([
+    const [snapshots, allRecommendations, retentionSnapshots, strategy] = await Promise.all([
       this.db.listPerformanceSnapshots({ reliableOnly: true }),
-      this.db.listLearningRecommendations({ limit: 50 }),
+      this.db.listLearningRecommendations({ limit: 50, excludeCategory: 'creative_observation' }),
       this.db.listRetentionSnapshots ? this.db.listRetentionSnapshots({ limit: 12 }) : Promise.resolve([]),
       this.db.getChannelStrategy ? this.db.getChannelStrategy() : Promise.resolve(null)
     ]);
+    const recommendations = allRecommendations.filter(item => item.category !== 'creative_observation');
     const preferred = this.preferredSnapshotPerVideo(snapshots);
     return {
       measuredVideos: preferred.length,

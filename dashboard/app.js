@@ -1,3 +1,4 @@
+/* global renderIntelligence */
 const ui = {
   state: null,
   currentView: 'overview',
@@ -138,6 +139,7 @@ function renderDashboard() {
   renderPipeline(state.pipeline);
   renderCalendar(state.schedule);
   renderIdeas(state.ideas);
+  renderIntelligence(state.intelligence);
   renderAnalytics(state.analytics, state.learning);
   renderGrowthExperiments(state.experiments || {});
   renderEngagement(ui.state.engagement || {});
@@ -301,6 +303,7 @@ function renderIdeas(ideas) {
     <article class="idea-card">
       <div class="idea-meta"><strong>${escapeHTML(idea.topic)}</strong><div class="meta-line">${escapeHTML(idea.angle || idea.rationale || 'No angle added')} · ${statusChip(idea.status)}</div></div>
       ${idea.status === 'backlog' ? `<button class="button secondary small" data-generate-idea="${escapeHTML(idea.id)}">Generate</button>` : ''}
+      ${idea.recommendation_key && idea.status !== 'superseded' ? `<button class="button secondary small" data-review-recommendation="${escapeHTML(idea.id)}">Review story</button>` : ''}
     </article>`).join('');
 }
 
@@ -793,12 +796,17 @@ function renderOperator(strategy, runs, system) {
 }
 
 function populateSettings(profile = {}, settings = {}, providers = []) {
+  if ($('#profile-form').dataset.dirty === 'true') return;
+  $('#profile-form').dataset.revision = profile.revision;
   const form = $('#profile-form');
   const mapping = {
     channelName: profile.channel_name,
     goal: profile.goal,
     targetAudience: profile.target_audience,
     brandVoice: profile.brand_voice,
+    language: profile.language,
+    editorialDirection: profile.editorial_direction,
+    creativePreferences: profile.creative_preferences,
     defaultStyle: profile.default_style,
     callToAction: profile.call_to_action,
     visualStyle: profile.visual_style,
@@ -831,7 +839,8 @@ function switchView(view) {
   $$('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.view === view));
   $$('.view').forEach(item => item.classList.toggle('active', item.id === `${view}-view`));
   const titles = {
-    overview: ['OPERATOR OVERVIEW', 'Know what happens next.'],
+    overview: ['INSIDE THE PATTERN', 'Find the next story.'],
+    references: ['CHANNEL INTELLIGENCE', 'Learn from the pattern.'],
     operator: ['AUTONOMOUS OPERATOR', 'Give YouTube Automation Agent the strategy.'],
     pipeline: ['CONTENT OPERATIONS', 'From idea to published.'],
     calendar: ['EDITORIAL PLANNING', 'Plan before you generate.'],
@@ -1846,10 +1855,13 @@ $('#idea-form').addEventListener('submit', async event => {
 
 $('#profile-form').addEventListener('submit', async event => {
   event.preventDefault();
-  const values = Object.fromEntries(new FormData(event.currentTarget));
+  const form = event.currentTarget;
+  const values = Object.fromEntries(new FormData(form));
+  values.expectedRevision = Number(form.dataset.revision || ui.state.profile.revision);
   values.bannedTopics = values.bannedTopics.split(',').map(value => value.trim()).filter(Boolean);
   try {
     await mutate('/api/profile', 'PUT', values, 'Channel setup saved.');
+    form.dataset.dirty = 'false';
     await mutate('/api/settings', 'PUT', {
       approval_required: $('#approval-required').checked,
       notification_enabled: $('#notifications-enabled').checked,
@@ -1866,7 +1878,9 @@ $('#api-key-button').addEventListener('click', () => {
   if (requestApiKey() !== null) showToast('Dashboard API key saved in this browser.');
 });
 
+$('#profile-form').addEventListener('input', event => { event.currentTarget.dataset.dirty = 'true'; });
+
 const initialView = location.hash.slice(1);
-if (['overview', 'operator', 'pipeline', 'calendar', 'analytics', 'engagement', 'readiness', 'settings'].includes(initialView)) switchView(initialView);
+if (['overview', 'references', 'operator', 'pipeline', 'calendar', 'analytics', 'engagement', 'readiness', 'settings'].includes(initialView)) switchView(initialView);
 refreshDashboard();
 setInterval(() => refreshDashboard(true), 8000);

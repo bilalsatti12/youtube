@@ -147,6 +147,8 @@ Channel constraints: ${strategy.channelConstraints || 'none beyond the factual-s
 Preferred call to action: ${strategy.callToAction || 'invite the viewer to subscribe'}
 Keywords: ${(strategy.keywords || []).join(', ')}
 Research sources: ${JSON.stringify(strategy.researchSources || [])}
+Channel-specific planning context: ${JSON.stringify(strategy.creativeContext || {})}
+Use the creator-reviewed story premise and relevant saved creative observations as planning hypotheses. Keep them distinct from factual research and measured audience results. Preserve source references and uncertainty. Do not copy a reference creator's script or artwork.
 Maintain approximately 80-90% illustrated story scenes (visualType: "story_scene") and 10-20% clean supporting diagrams (visualType: "supporting_diagram") only where useful. Never use generic YouTube greetings ("Hey everyone, welcome back to the channel"), fake personal credibility statements ("After working with hundreds of people"), or spoken "Section N" headings. Avoid fabricated statistics, unsupported claims, and fake urgency. List every externally verifiable factual claim in claims. Use only exact URLs from Research sources; use an empty sourceUrls array when the supplied sources do not support a claim.`;
 
     try {

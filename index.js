@@ -28,6 +28,7 @@ const { AudienceEngagementService } = require('./utils/audience-engagement-servi
 const { GrowthExperimentService } = require('./utils/growth-experiment-service');
 const { AITextService } = require('./utils/ai-text-service');
 const { DiscoverabilityService } = require('./utils/discoverability-service');
+const { ChannelIntelligenceService } = require('./utils/channel-intelligence-service');
 const { version } = require('./package.json');
 const chalk = require('chalk');
 
@@ -36,6 +37,15 @@ function isLoopbackHost(host) {
 }
 
 class YouTubeAutomationAgent {
+  async getChannelIntelligence() {
+    if (!this.intelligenceReady) {
+      this.intelligence = new ChannelIntelligenceService(this.db);
+      this.intelligenceReady = this.intelligence.initialize().catch(error => { this.intelligenceReady = null; throw error; });
+    }
+    await this.intelligenceReady;
+    return this.intelligence;
+  }
+
   constructor() {
     this.logger = new Logger('MainAgent');
     this.db = null;
@@ -68,6 +78,7 @@ class YouTubeAutomationAgent {
       this.logger.info('Initializing database...');
       this.db = new Database();
       await this.db.initialize();
+      await this.getChannelIntelligence();
       await this.db.markInterruptedJobs();
       this.recovery = new GenerationRecoveryService(this.db, {
         logger: this.logger,
@@ -92,7 +103,8 @@ class YouTubeAutomationAgent {
       // Load credentials
       this.logger.info('Loading credentials...');
       this.credentials = new CredentialManager();
-      const credentialsValid = await this.credentials.validateAll();
+      // Leaving Setup Mode requires an explicit local configuration change.
+      const credentialsValid = process.env.STUDIO_SETUP_MODE === 'false' && await this.credentials.validateAll();
       this.readiness = new ProductionReadinessService(this.db, this.credentials);
       
       if (!credentialsValid) {
@@ -384,6 +396,19 @@ class YouTubeAutomationAgent {
   }
   setupAPI() {
     this.app.use(express.json({ limit: '1mb' }));
+    this.app.use((req, res, next) => {
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('origin')) {
+        try {
+          if (new URL(req.get('origin')).host !== req.get('host')) return res.status(403).json({ error: 'Cross-origin writes are disabled' });
+        } catch { return res.status(403).json({ error: 'Invalid origin' }); }
+      }
+      // Keep local editing, manual artwork imports and FFmpeg rebuilds available in Setup Mode.
+      const providerOperation = /^\/generate$|^\/publish\/|\/generate$|\/publish-now$|\/approve$|\/retry$|\/regenerate$|\/narration$|\/readiness\/run$|\/retention\/.*\/refresh$|\/engagement\/.*\/(sync|draft-replies)$|\/experiments(?:\/|$)|\/operator\/(start|runs\/.*\/resume)$|\/jobs\/.*\/resume$|\/automation\/resume$/;
+      if (this.setupRequired && req.method !== 'GET' && providerOperation.test(req.path)) {
+        return res.status(409).json({ error: 'Setup Mode: provider operations, production, scheduling and publication are disabled.' });
+      }
+      return next();
+    });
     this.app.use(express.static(path.join(__dirname, 'dashboard')));
 
     if (!process.env.API_KEY) {
@@ -494,6 +519,18 @@ class YouTubeAutomationAgent {
 
   setupOperatorAPI() {
     const protect = this.requireAPIKey();
+    const intelligenceRoute = handler => async (req, res) => {
+      try { return res.json({ success: true, result: await handler(await this.getChannelIntelligence(), req) }); }
+      catch (error) { return res.status(error.status || 500).json({ error: error.message }); }
+    };
+    this.app.get('/api/intelligence', intelligenceRoute(service => service.summary()));
+    this.app.post('/api/references', protect, intelligenceRoute((service, req) => service.addReference(req.body)));
+    this.app.patch('/api/references/:id', protect, intelligenceRoute((service, req) => service.updateReference(req.params.id, req.body)));
+    this.app.post('/api/references/:id/metadata', protect, intelligenceRoute((service, req) => service.inspectMetadata(req.params.id)));
+    this.app.post('/api/references/:id/review', protect, intelligenceRoute((service, req) => service.recordReview(req.params.id, req.body)));
+    this.app.post('/api/references/:id/lessons', protect, intelligenceRoute((service, req) => service.saveLesson(req.params.id, req.body)));
+    this.app.get('/api/recommendations/:id/review', intelligenceRoute((service, req) => service.reviewRecommendation(req.params.id)));
+    this.app.post('/api/recommendations/:id/review', protect, intelligenceRoute((service, req) => service.reviewRecommendation(req.params.id, req.body)));
 
     this.app.get('/api/dashboard', async (_req, res) => {
       try {
@@ -537,6 +574,7 @@ class YouTubeAutomationAgent {
         res.json({
           stats, jobs, pipeline, schedule, events, notifications, profile, settings, ideas, analytics, learning, activation,
           channelStrategy, operatorRuns, readiness, engagement, experiments,
+          intelligence: await (await this.getChannelIntelligence()).summary(),
           system: {
             version,
             initialized: this.isInitialized,
@@ -804,7 +842,7 @@ class YouTubeAutomationAgent {
         });
         return res.json({ success: true, result: this.decorateContentBundle(result) });
       } catch (error) {
-        return res.status(400).json({ success: false, error: error.message });
+        return res.status(error.status || 400).json({ success: false, error: error.message });
       }
     });
 
@@ -877,7 +915,7 @@ class YouTubeAutomationAgent {
         const profile = this.validateProfile(req.body || {});
         return res.json({ success: true, result: await this.db.saveChannelProfile(profile) });
       } catch (error) {
-        return res.status(400).json({ success: false, error: error.message });
+        return res.status(error.status || 400).json({ success: false, error: error.message });
       }
     });
 
@@ -1494,6 +1532,7 @@ class YouTubeAutomationAgent {
       generated.researchSources = Array.isArray(strategyContext.researchSources)
         ? strategyContext.researchSources
         : [];
+      generated.creativeContext = await (await this.getChannelIntelligence()).getPlanningContext(topic || generated.topic);
       return generated;
     });
     this.logger.info(`Strategy generated: ${strategy.topic}`);
@@ -1687,15 +1726,25 @@ class YouTubeAutomationAgent {
   }
 
   validateProfile(input) {
-    const textFields = ['channelName', 'goal', 'targetAudience', 'brandVoice', 'defaultStyle', 'callToAction', 'visualStyle', 'timezone'];
+    const textFields = ['channelName', 'goal', 'targetAudience', 'brandVoice', 'defaultStyle', 'callToAction', 'visualStyle', 'timezone', 'language', 'editorialDirection', 'creativePreferences'];
     const result = {};
     for (const field of textFields) {
       if (input[field] !== undefined) {
-        const value = String(input[field]).trim();
-        if (value.length > 500) throw new Error(`${field} is too long`);
+        if (typeof input[field] !== 'string') throw new Error(`${field} must be text`);
+        const value = input[field].trim();
+        if (value.length > (['editorialDirection', 'creativePreferences'].includes(field) ? 4000 : 500)) throw new Error(`${field} is too long`);
         result[field] = value;
       }
     }
+    if (input.expectedRevision !== undefined) {
+      if (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 0) throw new Error('expectedRevision must be a non-negative integer');
+      result.expectedRevision = input.expectedRevision;
+    }
+    if (result.timezone) {
+      try { new Intl.DateTimeFormat('en', { timeZone: result.timezone }).format(); }
+      catch { throw new Error('Use a valid timezone such as Asia/Karachi'); }
+    }
+    if (result.language !== undefined && (!result.language || result.language.length > 80)) throw new Error('Provide a primary language of 1 to 80 characters');
     if (input.bannedTopics !== undefined) {
       const topics = Array.isArray(input.bannedTopics) ? input.bannedTopics : String(input.bannedTopics).split(',');
       result.bannedTopics = topics.map(topic => String(topic).trim()).filter(Boolean).slice(0, 50);

@@ -649,13 +649,37 @@ class Database {
     await this.ensureColumns('discoverability_audits', {
       error_code: 'TEXT'
     });
+    await this.ensureColumns('channel_profiles', {
+      language: "TEXT DEFAULT 'English'",
+      editorial_direction: "TEXT DEFAULT ''",
+      creative_preferences: "TEXT DEFAULT ''",
+      revision: 'INTEGER DEFAULT 0'
+    });
+    await this.ensureColumns('content_ideas', {
+      planning_context: 'TEXT',
+      recommendation_key: 'TEXT'
+    });
+    await this.executeQuery(`CREATE TABLE IF NOT EXISTS channel_profile_revisions (
+      channel_id TEXT NOT NULL, revision INTEGER NOT NULL, profile TEXT NOT NULL,
+      recorded_at TEXT NOT NULL, PRIMARY KEY(channel_id, revision)
+    )`);
+    await this.executeQuery(`CREATE TABLE IF NOT EXISTS channel_references (
+      id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, kind TEXT NOT NULL,
+      canonical_url TEXT NOT NULL, external_id TEXT NOT NULL, category TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '', archived INTEGER NOT NULL DEFAULT 0,
+      metadata TEXT NOT NULL DEFAULT '{}', review_states TEXT NOT NULL DEFAULT '{}',
+      revision INTEGER NOT NULL DEFAULT 1, last_attempt_at TEXT, last_error TEXT,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      UNIQUE(channel_id, canonical_url)
+    )`);
+    await this.executeQuery('CREATE UNIQUE INDEX IF NOT EXISTS content_idea_recommendation_key ON content_ideas(recommendation_key)');
 
     // Insert default settings
     await this.insertDefaultSettings();
   }
 
   async ensureColumns(tableName, columns) {
-    const allowedTables = new Set(['production_scenes', 'channel_strategies', 'discoverability_audits']);
+    const allowedTables = new Set(['production_scenes', 'channel_strategies', 'discoverability_audits', 'channel_profiles', 'content_ideas']);
     if (!allowedTables.has(tableName)) throw new Error(`Unsupported migration table: ${tableName}`);
     const existing = new Set((await this.getAllRows(`PRAGMA table_info(${tableName})`)).map(column => column.name));
     for (const [columnName, definition] of Object.entries(columns)) {
@@ -956,7 +980,7 @@ class Database {
         title: seo.title || script.title || strategy.topic || row.id,
         topic: strategy.topic || '',
         hasVideo: Boolean(assets.finalVideo?.path && !assets.finalVideo?.simulated),
-        hasThumbnail: Boolean(assets.thumbnail?.path)
+        hasThumbnail: Boolean(assets.thumbnail?.path && !assets.thumbnail?.simulated)
       };
     });
   }
@@ -1589,26 +1613,46 @@ class Database {
   }
 
   async saveChannelProfile(profile) {
+    const work = (this.profileWrite || Promise.resolve()).catch(() => {}).then(() => this.saveChannelProfileRevision(profile));
+    this.profileWrite = work;
+    return work;
+  }
+
+  async saveChannelProfileRevision(profile) {
     const current = await this.getChannelProfile() || {};
-    await this.executeQuery(
-      `INSERT OR REPLACE INTO channel_profiles (
-        id, channel_name, goal, target_audience, brand_voice, default_style,
-        call_to_action, banned_topics, visual_style, timezone, created_at, updated_at
-      ) VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')), datetime('now'))`,
-      [
-        profile.channelName ?? current.channel_name ?? '',
-        profile.goal ?? current.goal ?? '',
-        profile.targetAudience ?? current.target_audience ?? '',
-        profile.brandVoice ?? current.brand_voice ?? '',
-        profile.defaultStyle ?? current.default_style ?? 'explainer',
-        profile.callToAction ?? current.call_to_action ?? '',
-        JSON.stringify(profile.bannedTopics ?? current.bannedTopics ?? []),
-        profile.visualStyle ?? current.visual_style ?? '',
-        profile.timezone ?? current.timezone ?? 'America/Chicago',
-        current.created_at || null
-      ]
-    );
-    return this.getChannelProfile();
+    if (profile.expectedRevision !== undefined && profile.expectedRevision !== current.revision) {
+      const error = new Error('Channel profile changed. Reload before saving.');
+      error.status = 409;
+      throw error;
+    }
+    const fields = {
+      channel_name: profile.channelName ?? current.channel_name ?? '',
+      goal: profile.goal ?? current.goal ?? '',
+      target_audience: profile.targetAudience ?? current.target_audience ?? '',
+      brand_voice: profile.brandVoice ?? current.brand_voice ?? '',
+      default_style: profile.defaultStyle ?? current.default_style ?? 'explainer',
+      call_to_action: profile.callToAction ?? current.call_to_action ?? '',
+      banned_topics: JSON.stringify(profile.bannedTopics ?? current.bannedTopics ?? []),
+      visual_style: profile.visualStyle ?? current.visual_style ?? '',
+      timezone: profile.timezone ?? current.timezone ?? 'Asia/Karachi',
+      language: profile.language ?? current.language ?? 'English',
+      editorial_direction: profile.editorialDirection ?? current.editorial_direction ?? '',
+      creative_preferences: profile.creativePreferences ?? current.creative_preferences ?? ''
+    };
+    if (current.revision && Object.entries(fields).every(([key, value]) => value === current[key])) return current;
+    const recordedAt = new Date().toISOString();
+    const next = { ...current, ...fields, id: 'default', revision: (current.revision || 0) + 1,
+      bannedTopics: JSON.parse(fields.banned_topics), created_at: current.created_at || recordedAt, updated_at: recordedAt };
+    // Store the complete snapshot first, then atomically expose all profile fields and its revision.
+    // Dashboard readers can never see a half-updated profile or a revision without its provenance time.
+    await this.executeQuery('INSERT OR REPLACE INTO channel_profile_revisions (channel_id, revision, profile, recorded_at) VALUES (?, ?, ?, ?)', [
+      'default', next.revision, JSON.stringify(next), recordedAt
+    ]);
+    const columns = [...Object.keys(fields), 'revision', 'created_at', 'updated_at'];
+    await this.executeQuery(`INSERT INTO channel_profiles (id, ${columns.join(', ')}) VALUES ('default', ${columns.map(() => '?').join(', ')})
+      ON CONFLICT(id) DO UPDATE SET ${columns.map(column => `${column} = excluded.${column}`).join(', ')}`,
+    [...Object.values(fields), next.revision, next.created_at, recordedAt]);
+    return next;
   }
 
   async createContentIdea(idea) {
@@ -1622,7 +1666,7 @@ class Database {
   }
 
   async listContentIdeas() {
-    return this.getAllRows("SELECT * FROM content_ideas WHERE status != 'archived' ORDER BY COALESCE(scheduled_for, '9999-12-31'), created_at DESC");
+    return this.getAllRows("SELECT * FROM content_ideas WHERE status NOT IN ('archived', 'superseded') ORDER BY COALESCE(scheduled_for, '9999-12-31'), created_at DESC");
   }
 
   async updateContentIdea(id, changes) {
@@ -2138,6 +2182,10 @@ class Database {
   async listLearningRecommendations(options = {}) {
     const conditions = [];
     const params = [];
+    if (options.excludeCategory) {
+      conditions.push('category != ?');
+      params.push(options.excludeCategory);
+    }
     if (options.status) {
       conditions.push('status = ?');
       params.push(options.status);
