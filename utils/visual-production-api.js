@@ -12,6 +12,9 @@ function registerVisualProductionAPI(studio, protect) {
   } catch(error) {return res.status(error.status||404).json({error:error.message});}};
   studio.app.get('/api/visual-production',route(()=>service.summary()));
   studio.app.post('/api/visual-production/masters',protect,route(req=>service.propose(req.body)));
+  studio.app.post('/api/visual-production/masters/:id/design-review',protect,route(req=>service.reviewDesign(req.params.id,req.body)));
+  studio.app.post('/api/visual-production/masters/:id/revisions',protect,route(req=>service.reviseMaster(req.params.id,req.body)));
+  studio.app.get('/api/visual-production/masters/:id/reference-plan/:slot',route(req=>service.referencePlan(req.params.id,req.params.slot)));
   studio.app.post('/api/visual-production/masters/:id/review',protect,route(req=>service.approveMaster(req.params.id,req.body)));
   studio.app.put('/api/visual-production/masters/:id/assets/:slot',protect,express.raw({type:'image/*',limit:'30mb'}),route(req=>service.importMaster(req.params.id,req.params.slot,file(req))));
   studio.app.get('/api/visual-production/masters/:id/assets/:slot',send(async req=>(await service.master(req.params.id))?.assets[req.params.slot]?.path));

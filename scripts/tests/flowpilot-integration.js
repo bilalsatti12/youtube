@@ -31,7 +31,8 @@ async function fixture() {
   const image = async (index, width = 1280, height = 720) => sharp({ create: { width, height, channels: 3, background: { r: 20 + index * 6, g: 65 + index, b: 95 } } }).png().toBuffer();
   const proposed = await visuals.propose({ name: 'DISPOSABLE OFFLINE FLOWPILOT TEST', design: 'Original technical fixture silhouette', proportions: '5.5 head units', wardrobe: 'Clay wrap with one identifying fold', palette: 'Teal / clay under left daylight', historicalVariant: 'Illustrative unnamed-era fictional maker' });
   for (const [index, [slot]] of MASTER_SLOTS.entries()) await visuals.importMaster(proposed.id, slot, { buffer: await image(index), rightsConfirmed: true });
-  const master = await visuals.approveMaster(proposed.id, { confirmed: true, checks: allChecks(MASTER_CHECKS) });
+  const reviewedMaster = await visuals.master(proposed.id);
+  const master = await visuals.approveMaster(proposed.id, { confirmed: true, checks: allChecks(MASTER_CHECKS), reviewReferenceHash: reviewedMaster.reviewReferenceHash });
   const proof = await visuals.createProof({ id: 'offline_flowpilot_candidate', key: 'birch_problem', title: 'DISPOSABLE offline connection proof', profileRevision: 2, generationId: 'offline_fixture_generation', learningIds: [], evidence: [{ sourceType: 'scholarly_research', url: 'https://example.invalid/offline-test-only' }] }, master.id);
   const legacyId = 'offline_legacy_flowpilot_fixture';
   await db.saveProductionData({ id: legacyId, status: 'awaiting_artwork', assets: {}, timeline: {}, estimatedDuration: 6, priority: 1 });

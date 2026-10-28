@@ -25,6 +25,11 @@ class VisualProductionService {
   parseMaster(row) {
     if (!row) return null;
     const master = { ...row, spec: JSON.parse(row.spec), assets: JSON.parse(row.assets), approval: JSON.parse(row.approval) };
+    Object.defineProperty(master,'snapshot',{value:{assets:row.assets,approval:row.approval,spec:row.spec,status:row.status,revision:row.revision}});
+    master.designReview=master.approval.designReview||null;
+    master.reviewHistory=master.approval.reviewHistory||[];
+    master.lineage=master.spec.lineage||null;
+    master.reviewReferenceHash=sha(JSON.stringify(master.assets));
     master.slots = MASTER_SLOTS.map(([key, label]) => ({ key, label, prompt: masterPrompt(master,key), asset: master.assets[key] ? { ...master.assets[key], url: `/api/visual-production/masters/${encodeURIComponent(master.id)}/assets/${key}` } : null }));
     return master;
   }
@@ -40,6 +45,73 @@ class VisualProductionService {
     const id = `character_${crypto.randomUUID()}`, at = stamp();
     await this.db.executeQuery('INSERT INTO character_masters (id,revision,status,spec,assets,approval,created_at,updated_at) VALUES (?,1,\'proposed\',?,\'{}\',\'{}\',?,?)',[id,JSON.stringify(spec),at,at]);
     return this.master(id);
+  }
+  async updateMasterSnapshot(master, changes) {
+    const columns=Object.keys(changes);
+    if (columns.some(key=>!['assets','approval','status'].includes(key))) throw new Error('Invalid Character Master update');
+    const values=columns.map(key=>key==='status'?changes[key]:JSON.stringify(changes[key]));
+    const result=await this.db.executeQuery(`UPDATE character_masters SET ${columns.map(key=>`${key}=?`).join(',')},updated_at=? WHERE id=? AND revision=? AND status=? AND assets=? AND approval=? AND spec=?`,
+      [...values,stamp(),master.id,master.snapshot.revision,master.snapshot.status,master.snapshot.assets,master.snapshot.approval,master.snapshot.spec]);
+    if (result.changes!==1) fail('Character Master changed during review. Refresh and review the current revision.');
+    return this.master(master.id);
+  }
+  async boundFront(id,input={}) {
+    const master=await this.master(id);
+    if (!master) fail('Character Master not found',404);
+    if (!master.assets.front || !await this.intact(master.assets.front)) fail('An intact imported front reference is required.');
+    if (input.revision!==master.revision || input.frontSha256!==master.assets.front.sha256) fail('Review the current front image and revision before saving.');
+    return master;
+  }
+  async reviewDesign(id,input={}) {
+    const master=await this.boundFront(id,input), action=input.action;
+    if (!['approve','request_revision','feedback'].includes(action)) fail('Choose approve, request_revision or feedback',400);
+    if (input.confirmed!==true) fail('Explicit creator confirmation is required for this review.');
+    if (input.feedback!==undefined && typeof input.feedback!=='string') fail('Creator feedback must be text',400);
+    const feedback=(input.feedback||'').trim();
+    if (feedback.length>3000 || (action!=='approve' && feedback.length<10)) fail('Use 10 to 3000 characters for feedback or a revision request',400);
+    if (master.status==='approved' && action!=='feedback') fail('Approved Character Master is locked. Create a new revision proposal.');
+    const event={id:`review_${crypto.randomUUID()}`,action,feedback,confirmed:true,at:stamp(),revision:master.revision,frontSha256:master.assets.front.sha256};
+    const approval={...master.approval,reviewHistory:[...(master.approval.reviewHistory||[]),event]};
+    if (action!=='feedback') approval.designReview={status:action==='approve'?'approved':'revision_requested',feedback,at:event.at,revision:event.revision,frontSha256:event.frontSha256};
+    return this.updateMasterSnapshot(master,{approval});
+  }
+  async reviseMaster(id,input={}) {
+    const master=await this.boundFront(id,input);
+    if (input.confirmed!==true) fail('Confirm creation of a separate revision proposal.');
+    if (typeof input.reason!=='string' || input.reason.trim().length<10 || input.reason.length>3000) fail('Describe the requested revision in 10 to 3000 characters',400);
+    if (input.spec!==undefined && (!input.spec || typeof input.spec!=='object' || Array.isArray(input.spec))) fail('Revision specification must be an object',400);
+    const fields=['name','design','proportions','wardrobe','palette','historicalVariant'], patch=input.spec||{};
+    if (Object.keys(patch).some(key=>!fields.includes(key))) fail('Unknown character specification field',400);
+    const spec={};
+    for (const key of fields) {
+      spec[key]=patch[key]===undefined?master.spec[key]:patch[key];
+      if (typeof spec[key]!=='string' || !spec[key].trim() || spec[key].length>1500) fail(`Character ${key} is required (maximum 1500 characters)`,400);
+      spec[key]=spec[key].trim();
+    }
+    const nextId=`character_${crypto.randomUUID()}`, at=stamp();
+    spec.lineage={rootId:master.lineage?.rootId||master.id,parentId:master.id,parentRevision:master.revision,parentFrontSha256:master.assets.front.sha256,reason:input.reason.trim(),createdAt:at};
+    const result=await this.db.executeQuery('INSERT INTO character_masters (id,revision,status,spec,assets,approval,created_at,updated_at) SELECT ?,?,\'proposed\',?,\'{}\',\'{}\',?,? FROM character_masters WHERE id=? AND revision=? AND status=? AND assets=? AND approval=? AND spec=?',
+      [nextId,master.revision+1,JSON.stringify(spec),at,at,master.id,master.snapshot.revision,master.snapshot.status,master.snapshot.assets,master.snapshot.approval,master.snapshot.spec]);
+    if (result.changes!==1) fail('Character Master changed. Refresh before creating a revision.');
+    return this.master(nextId);
+  }
+  async referencePlan(id,slot) {
+    const master=await this.master(id);
+    if (!master) fail('Character Master not found',404);
+    if (!MASTER_SLOTS.some(([key])=>key===slot)) fail('Unknown reference slot',400);
+    const blockedReasons=[], front=master.assets.front, review=master.designReview;
+    let reference=null;
+    if (slot==='front') {
+      if (front) blockedReasons.push('The existing front is preserved. Create a separate revision proposal to redesign it.');
+    } else {
+      if (!front || !await this.intact(front)) blockedReasons.push('Import an intact front reference first.');
+      else {
+        const approved=master.status==='approved' || (review?.status==='approved' && review.frontSha256===front.sha256 && review.revision===master.revision);
+        if (!approved) blockedReasons.push('Creator approval of this front design is required before preparing derived references.');
+        if (approved) reference={slot:'front',url:`/api/visual-production/masters/${encodeURIComponent(master.id)}/assets/front`,sha256:front.sha256,width:front.width,height:front.height,contentType:`image/${front.format}`,byteLength:(await fs.stat(front.path)).size};
+      }
+    }
+    return {masterId:master.id,revision:master.revision,slot,ready:!blockedReasons.length,blockedReasons,prompt:masterPrompt(master,slot),reference,liveGenerationAuthorized:false,submissionSupported:false};
   }
   async image(buffer, fullFrame = false) {
     if (!Buffer.isBuffer(buffer) || !buffer.length) fail('Import an actual image',400);
@@ -63,16 +135,17 @@ class VisualProductionService {
     if (!master) fail('Character Master not found',404);
     if (master.status === 'approved') fail('Approved Character Master is locked. Create a new proposal.');
     if (!MASTER_SLOTS.some(([key])=>key===slot)) fail('Unknown reference slot',400);
+    if (slot==='front' && master.assets.front) fail('The existing front is preserved. Create a separate revision proposal instead of overwriting it.');
     if (file.rightsConfirmed !== true) fail('Confirm original artwork rights',400);
     if (slot !== 'front' && !master.assets.front) fail('Import the front proposal before generating its other views/poses.');
+    if (slot !== 'front' && !await this.intact(master.assets.front)) fail('The front reference is missing or changed.');
     const info = await this.image(file.buffer);
     if (Object.entries(master.assets).some(([key,asset])=>key!==slot && asset.sha256===info.sha256)) fail('Each view/pose requires its own distinct reference image.');
     const assetPath = await this.storeImage(path.join(this.dataRoot,'character-masters',id),file.buffer,info);
-    // Replacing the identity reference invalidates dependent draft views, never an approved design.
-    const assets = slot === 'front' ? {} : { ...master.assets };
+    const assets = { ...master.assets };
     assets[slot] = { ...info,path:assetPath,importedAt:stamp(),rightsConfirmed:true,frontSha256:slot==='front' ? info.sha256 : master.assets.front.sha256 };
-    await this.db.executeQuery('UPDATE character_masters SET assets=?,approval=\'{}\',updated_at=? WHERE id=? AND status=\'proposed\'',[JSON.stringify(assets),stamp(),id]);
-    return this.master(id);
+    try { return await this.updateMasterSnapshot(master,{assets}); }
+    catch (error) { await fs.unlink(assetPath).catch(()=>{}); throw error; }
   }
   async approveMaster(id,input) {
     const master = await this.master(id);
@@ -83,9 +156,11 @@ class VisualProductionService {
       const asset = master.assets[slot];
       if (!asset || asset.frontSha256 !== master.assets.front?.sha256 || !await this.intact(asset)) fail(`Missing or changed ${slot} reference`);
     }
-    const approval = { checks:input.checks,at:stamp(),locked:true,referenceHash:sha(JSON.stringify(master.assets)) };
-    await this.db.executeQuery('UPDATE character_masters SET status=\'approved\',approval=?,updated_at=? WHERE id=? AND status=\'proposed\'',[JSON.stringify(approval),stamp(),id]);
-    return this.master(id);
+    if (input.reviewReferenceHash!==master.reviewReferenceHash) fail('Reference inventory changed since it was displayed. Refresh and personally review all current references before approval.');
+    const at=stamp(), event={id:`review_${crypto.randomUUID()}`,action:'full_master_approval',feedback:'All nine references and six creator checks explicitly approved.',confirmed:true,at,revision:master.revision,frontSha256:master.assets.front.sha256};
+    const approval = { ...master.approval,checks:input.checks,at,locked:true,referenceHash:sha(JSON.stringify(master.assets)),
+      designReview:{status:'approved',feedback:event.feedback,at,revision:master.revision,frontSha256:event.frontSha256},reviewHistory:[...(master.approval.reviewHistory||[]),event] };
+    return this.updateMasterSnapshot(master,{status:'approved',approval});
   }
   async intact(asset) {
     try { return asset.sha256 === sha(await fs.readFile(asset.path)); } catch { return false; }

@@ -20,7 +20,8 @@ async function visualProductionTests() {
     await assert.rejects(service.approveMaster(master.id,{confirmed:true,checks:all(MASTER_CHECKS)}),/Missing/);mark('Missing references cannot be approved');
     await assert.rejects(service.importMaster(master.id,'side',{buffer:await image(1),rightsConfirmed:true}),/front/);mark('Front reference must precede derived views');
     for (const [index,[slot]] of MASTER_SLOTS.entries()) await service.importMaster(master.id,slot,{buffer:await image(index),rightsConfirmed:true});
-    const approved=await service.approveMaster(master.id,{confirmed:true,checks:all(MASTER_CHECKS)});assert.equal(approved.status,'approved');assert.ok(approved.approval.referenceHash);
+    const reviewedMaster=await service.master(master.id);
+    const approved=await service.approveMaster(master.id,{confirmed:true,checks:all(MASTER_CHECKS),reviewReferenceHash:reviewedMaster.reviewReferenceHash});assert.equal(approved.status,'approved');assert.ok(approved.approval.referenceHash);
     await assert.rejects(service.importMaster(master.id,'front',{buffer:await image(10),rightsConfirmed:true}),/locked/);mark('Nine reference approvals lock immutable original designs');
     const candidate={id:'technical_candidate',key:'birch_problem',title:'Provisional test topic',profileRevision:2,generationId:'test_generation',learningIds:['unapproved'],evidence:[{sourceType:'scholarly_research',url:'https://pmc.ncbi.nlm.nih.gov/articles/PMC10202989/'}]};
     const proof=await service.createProof(candidate,master.id);assert.equal((await service.createProof(candidate,master.id)).id,proof.id);assert.equal(proof.status,'awaiting_artwork');assert.equal(proof.scenes.length,7);assert.equal(proof.scenes.reduce((sum,s)=>sum+s.duration,0),54);assert.equal(proof.assets.visualProof.thumbnails.length,3);mark('Idempotent provisional seven-scene 54s plan and three differentiated briefs');

@@ -45,7 +45,7 @@ async function flowpilotDesktop(options = {}) {
 
     await page.locator('[data-view="visuals"]').click();
     await page.waitForSelector('[data-master]');
-    assert.equal(await page.locator('.master-reference-grid details').count(), 9);
+    assert.equal(await page.locator('.master-reference-grid details').count(), before.visuals.masters.length * 9);
     await page.locator(`#visual-production-workspace [data-open-content="${proof.id}"]`).click();
     await page.waitForSelector('[data-scene-card]');
     assert.equal(await page.locator('[data-scene-card]').count(), 7);
