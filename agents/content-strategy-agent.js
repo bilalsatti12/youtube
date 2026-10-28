@@ -1,6 +1,17 @@
 const { Logger } = require('../utils/logger');
 const { AITextService } = require('../utils/ai-text-service');
 
+const PSYCHOLOGY_CONCEPTS = [
+  'sunk cost fallacy', 'sunk cost', 'social anxiety', 'spotlight effect', 'people pleasing',
+  'emotion regulation', 'conflict avoidance', 'confirmation bias', 'cognitive dissonance',
+  'loss aversion', 'decision fatigue', 'self esteem', 'self consciousness', 'social comparison',
+  'attachment styles', 'habit formation', 'fear of rejection', 'human behavior', 'human behaviour',
+  'learned helplessness', 'impostor syndrome', 'imposter syndrome', 'self sabotage', 'social proof',
+  'status quo bias', 'emotional contagion', 'intermittent reinforcement', 'avoidance coping',
+  'negativity bias', 'availability heuristic', 'bystander effect', 'fundamental attribution error',
+  'delayed gratification', 'intrinsic motivation', 'procrastination', 'perfectionism', 'boundaries', 'psychology'
+];
+
 class ContentStrategyAgent {
   constructor(db, credentials) {
     this.db = db;
@@ -66,6 +77,7 @@ class ContentStrategyAgent {
         viewCount: parseInt(video.statistics?.viewCount, 10) || 0,
         category: video.snippet.categoryId,
         publishedAt: video.snippet.publishedAt,
+        retrievedAt: new Date().toISOString(),
         publisher: video.snippet.channelTitle || 'YouTube',
         url: `https://www.youtube.com/watch?v=${video.id}`
       }));
@@ -76,7 +88,11 @@ class ContentStrategyAgent {
   }
 
   async analyzeCompetitors() {
-    const competitorChannels = (process.env.COMPETITOR_CHANNELS || '').split(',');
+    const tracked = this.db.getAllRows ? await this.db.getAllRows("SELECT external_id, metadata FROM channel_references WHERE kind = 'channel' AND archived = 0 AND category = 'direct_psychology' AND channel_id = 'default'").catch(() => []) : [];
+    const competitorChannels = [...new Set([
+      ...(process.env.COMPETITOR_CHANNELS || '').split(',').map(value => value.trim()).filter(Boolean),
+      ...tracked.map(row => /^UC[\w-]{22}$/.test(row.external_id) ? row.external_id : JSON.parse(row.metadata).verifiedChannelId).filter(Boolean)
+    ])];
     const competitorData = [];
 
     for (const channelId of competitorChannels) {
@@ -149,6 +165,7 @@ class ContentStrategyAgent {
           title: video.snippet.title,
           publisher: video.snippet.channelTitle || 'Configured competitor channel',
           publishedAt: video.snippet.publishedAt,
+          retrievedAt: video.retrievedAt || new Date().toISOString(),
           sourceType: 'video'
         });
       });
@@ -167,14 +184,16 @@ class ContentStrategyAgent {
   }
 
   extractKeywords(text) {
-    // Simple keyword extraction
+    // Preserve psychology concepts before tokenization; selectOptimalTopic consumes these same keys.
+    const normalized = String(text || '').toLowerCase().normalize('NFKC').replace(/[-–—_]/g, ' ').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    const matched = PSYCHOLOGY_CONCEPTS.filter(concept => ` ${normalized} `.includes(` ${concept} `));
+    const specific = matched.filter(concept => concept !== 'psychology' && !matched.some(other => other !== concept && other.includes(concept)));
+    if (specific.length) return [...new Set(specific)];
     const stopWords = ['the', 'is', 'at', 'which', 'on', 'and', 'a', 'an', 'as', 'are', 'was', 'were', 'been', 'be', 'have', 'has', 'had', 'do', 'does', 'did', 'will', 'would', 'could', 'should', 'may', 'might', 'must', 'can', 'could', 'i', 'you', 'he', 'she', 'it', 'we', 'they', 'what', 'which', 'who', 'when', 'where', 'why', 'how', 'all', 'each', 'every', 'both', 'few', 'more', 'most', 'other', 'some', 'such', 'no', 'nor', 'not', 'only', 'own', 'same', 'so', 'than', 'too', 'very', 'can', 'will', 'just', 'should', 'now'];
     
-    return text
-      .toLowerCase()
-      .replace(/[^\w\s]/g, '')
+    return [...new Set(normalized
       .split(/\s+/)
-      .filter(word => word.length > 3 && !stopWords.includes(word));
+      .filter(word => word.length > 3 && !stopWords.includes(word)))];
   }
 
   mergeTrendData(trends, competitors) {
@@ -195,6 +214,7 @@ class ContentStrategyAgent {
           title: trend.title,
           publisher: trend.publisher,
           publishedAt: trend.publishedAt,
+          retrievedAt: trend.retrievedAt || new Date().toISOString(),
           sourceType: 'video'
         });
       });
@@ -286,7 +306,7 @@ class ContentStrategyAgent {
       "SELECT topic, created_at FROM content_strategies WHERE created_at >= datetime('now', '-90 days') ORDER BY created_at DESC LIMIT 50"
     );
     const approvedLearnings = this.db.listLearningRecommendations
-      ? await this.db.listLearningRecommendations({ status: 'approved', limit: 10 })
+      ? (await this.db.listLearningRecommendations({ status: 'approved', limit: 10, excludeCategory: 'creative_observation' })).filter(item => item.category !== 'creative_observation')
       : [];
     const signals = this.trendingTopics.slice(0, 15).map(item => ({
       topic: item.topic,
@@ -310,6 +330,7 @@ class ContentStrategyAgent {
       signals,
       sourceCatalog,
       recentTopics: recentRows.map(row => row.topic),
+      creativeMemory: this.db.getAllRows ? await new (require('../utils/channel-learning-engine').ChannelLearningEngine)(this.db).getCreativeMemory('default') : [],
       competitorChannelsAnalyzed: this.competitorData.length,
       approvedLearnings: approvedLearnings.map(item => ({
         category: item.category,
@@ -352,6 +373,7 @@ Research signals: ${JSON.stringify(research.signals)}
 Allowed source catalog: ${JSON.stringify(research.sourceCatalog)}
 Recent topics to avoid repeating: ${JSON.stringify(research.recentTopics)}
 Operator-approved performance learnings to apply: ${JSON.stringify(research.approvedLearnings)}
+Creator creative observations (hypotheses, separate from measured performance): ${JSON.stringify(research.creativeMemory || [])}
 
 Do not invent trend data, statistics, sources, URLs, or factual claims. Use only exact URLs from the supplied source catalog. Apply only the supplied approved learnings; pending or rejected recommendations are not authorized. Prefer evergreen topics when the supplied signals are weak. Learnings with category "audience_demand" are audience-requested topics mined from real comments on published videos; prefer planning a video that directly answers one when it fits the channel objective, and cite it in the rationale.`;
 
@@ -519,7 +541,7 @@ Avoid fabricated claims and unsupported numbers.`;
 
     // Single keywords scraped from trending titles ("crown", "official") make
     // meaningless video topics — only use a trend that reads like a real subject.
-    const readable = scoredTopics.find(t => t.topic.trim().includes(' ') && t.topic.trim().length >= 8);
+    const readable = scoredTopics.find(t => (t.topic.trim().includes(' ') && t.topic.trim().length >= 8) || ['procrastination', 'perfectionism', 'boundaries'].includes(t.topic));
     if (readable) {
       return readable;
     }

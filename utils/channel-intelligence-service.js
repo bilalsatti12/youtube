@@ -1,0 +1,351 @@
+const crypto = require('crypto');
+const { ChannelLearningEngine } = require('./channel-learning-engine');
+const { ContentStrategyAgent } = require('../agents/content-strategy-agent');
+
+const CHANNEL = 'default';
+const CATEGORIES = ['direct_psychology', 'adjacent_visual'];
+const REVIEW_STATES = ['METADATA_INSPECTED', 'THUMBNAIL_INSPECTED', 'FULL_VIDEO_REVIEWED', 'CREATIVE_LESSON_SAVED'];
+const hash = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const now = () => new Date().toISOString();
+function fail(message, status = 400) { const error = new Error(message); error.status = status; throw error; }
+function text(value, max, name) {
+  if (typeof value !== 'string' || value.trim().length > max) fail(`${name} must be text of ${max} characters or less`);
+  return value.trim();
+}
+
+function parseYouTubeReference(input) {
+  const raw = text(input, 500, 'YouTube URL or channel ID');
+  if (/^UC[\w-]{22}$/.test(raw)) return { kind: 'channel', externalId: raw, url: `https://www.youtube.com/channel/${raw}` };
+  let url;
+  try { url = new URL(raw); } catch { fail('Enter an HTTPS YouTube channel/video URL or a valid UC channel ID.'); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port || !['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'www.youtu.be'].includes(url.hostname)) {
+    fail('Only HTTPS YouTube URLs without credentials or custom ports are accepted.');
+  }
+  let parts;
+  try { parts = decodeURIComponent(url.pathname).split('/').filter(Boolean); } catch { fail('Malformed URL path'); }
+  let videoId;
+  if (url.hostname.endsWith('youtu.be') && parts.length === 1) videoId = parts[0];
+  else if (url.pathname === '/watch') videoId = url.searchParams.get('v');
+  else if (['shorts', 'live', 'embed'].includes(parts[0]) && parts.length === 2) videoId = parts[1];
+  if (videoId && /^[\w-]{11}$/.test(videoId)) return { kind: 'video', externalId: videoId, url: `https://www.youtube.com/watch?v=${videoId}` };
+  if (!url.hostname.endsWith('youtu.be')) {
+    if (parts.length === 2 && parts[0] === 'channel' && /^UC[\w-]{22}$/.test(parts[1])) return { kind: 'channel', externalId: parts[1], url: `https://www.youtube.com/channel/${parts[1]}` };
+    if ((parts.length === 1 && /^@[\p{L}\p{N}_.-]{3,30}$/u.test(parts[0])) || (parts.length === 2 && ['c', 'user'].includes(parts[0]) && /^[\w.-]{1,100}$/.test(parts[1]))) {
+      return { kind: 'channel', externalId: parts.join('/'), url: `https://www.youtube.com/${parts.join('/')}` };
+    }
+  }
+  fail('This URL does not identify a supported YouTube channel or an 11-character video ID.');
+}
+
+function safeThumbnail(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+      ['i.ytimg.com', 'img.youtube.com', 'yt3.ggpht.com', 'yt3.googleusercontent.com'].includes(url.hostname) ? url.href : null;
+  } catch { return null; }
+}
+
+function decode(value = '') {
+  return value.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+}
+function meta(html, property) {
+  for (const tag of html.match(/<meta\s[^>]*>/gi) || []) {
+    const attrs = Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*["']([^"']*)["']/g)].map(match => [match[1].toLowerCase(), decode(match[2])]));
+    if (attrs.property === property || attrs.name === property) return attrs.content || null;
+  }
+  return null;
+}
+
+// These are original editorial story seeds, not provider trends or measured predictions.
+const STORY_SEEDS = [
+  {
+    key: 'spotlight', topic: 'spotlight effect', title: 'The Message You Rewrote Eleven Times',
+    audienceProblem: 'Why does one ordinary message feel like a public performance?',
+    premise: 'Jonah spends his lunch break rewriting a two-line team message. When he finally sends it, his colleagues are busy wrestling with their own small worries.',
+    hook: 'Eleven drafts. Two sentences. Jonah is certain everyone will notice the one word he gets wrong.',
+    conflict: 'Jonah wants to sound effortless, but his fear of being judged makes him disappear from the conversation.',
+    payoff: 'He sends one imperfect question and learns what his colleagues were actually thinking about.',
+    scenes: ['A blinking cursor and untouched sandwich', 'Imagined spotlights over an ordinary office', 'Split frames showing colleagues preoccupied with their own mistakes', 'Jonah closes the drafts and joins the conversation'],
+    packaging: 'One tiny message bubble facing an oversized imagined spotlight; title promises the everyday story, without diagnosing the viewer.',
+    terms: ['spotlight effect', 'social anxiety', 'self consciousness', 'judgment', 'attention']
+  },
+  {
+    key: 'boundaries', topic: 'people pleasing and boundaries', title: 'The Favor That Ate Maya’s Saturday',
+    audienceProblem: 'Why can a tiny favor feel impossible to refuse even when it costs the whole day?',
+    premise: 'Maya agrees to collect one parcel. A chain of extra requests swallows the afternoon she promised herself, until she must tell a friend what she can actually offer.',
+    hook: 'The favor was supposed to take ten minutes. At sunset, Maya still has not reached her own front door.',
+    conflict: 'Maya wants to be dependable, but each automatic yes turns into quiet resentment toward someone who never heard her limits.',
+    payoff: 'She offers one concrete alternative and discovers that a clear boundary can preserve the friendship.',
+    scenes: ['A calendar with one protected afternoon', 'A parcel becomes a stack of errands', 'Maya waits at a bus stop holding someone else’s bags', 'Two friends negotiate a smaller favor at the doorstep'],
+    packaging: 'A small parcel casting the shadow of a whole day; focus on the cost of one yes, without villainizing the friend.',
+    terms: ['people pleasing', 'boundaries', 'conflict avoidance', 'reciprocity', 'resentment']
+  },
+  {
+    key: 'procrastination', topic: 'procrastination and emotion regulation', title: 'Why Jonah Cleans His Desk Instead of Starting',
+    audienceProblem: 'Why do useful little tasks become so attractive just before meaningful work?',
+    premise: 'Facing the first page of a personal project, Jonah organizes every pencil instead. A missed deadline forces him to notice the uncomfortable feeling hidden beneath his busy afternoon.',
+    hook: 'His desk is perfect. The page is empty. Somehow, Jonah has worked all day without beginning.',
+    conflict: 'Jonah wants proof that his idea is good before risking the first imperfect attempt.',
+    payoff: 'He trades a perfect workspace for a deliberately rough first paragraph and a small next action.',
+    scenes: ['A spotless desk surrounding a blank page', 'Pencils aligned while the clock advances', 'An unopened reminder beside a mountain of tiny chores', 'A messy first paragraph replaces the blank page'],
+    packaging: 'A polished desk with one glaring blank page; contrast visible busyness with the unfinished first step.',
+    terms: ['procrastination', 'emotion regulation', 'perfectionism', 'avoidance', 'starting']
+  }
+];
+
+class ChannelIntelligenceService {
+  constructor(db, options = {}) {
+    this.db = db;
+    this.fetch = options.fetch || fetch;
+    this.learning = new ChannelLearningEngine(db);
+    this.strategy = new ContentStrategyAgent(db, {});
+    this.pendingRecommendations = null;
+  }
+
+  async initialize() {
+    const profile = await this.db.getChannelProfile();
+    if (!profile.revision) {
+      await this.db.saveChannelProfile({
+        channelName: profile.channel_name === 'My YouTube Channel' ? 'Inside the Pattern' : profile.channel_name,
+        language: 'English', defaultStyle: 'story',
+        targetAudience: profile.target_audience === 'General audience' ? 'English-speaking viewers curious about psychology and everyday human behavior' : profile.target_audience,
+        editorialDirection: 'Psychology and everyday human behavior, told through original stories with conflict, action, reaction, consequence and payoff.',
+        creativePreferences: 'Original attractive illustrated storytelling. Consistent characters and props; clean 16:9 artwork. No generic intros, invented authority, giant text overlays or repeated-image cycling.',
+        visualStyle: profile.visual_style === 'Clean, high-contrast, and readable' ? 'Original full-frame illustrated storytelling' : profile.visual_style,
+        timezone: 'Asia/Karachi'
+      });
+    }
+  }
+
+  parseReference(row) {
+    return row ? { ...row, archived: Boolean(row.archived), metadata: JSON.parse(row.metadata), reviewStates: JSON.parse(row.review_states) } : null;
+  }
+  async getReference(id) {
+    const row = await this.db.getRow('SELECT * FROM channel_references WHERE id = ? AND channel_id = ?', [id, CHANNEL]);
+    if (!row) fail('Reference not found', 404);
+    return this.parseReference(row);
+  }
+  async listReferences() {
+    const rows = await this.db.getAllRows('SELECT * FROM channel_references WHERE channel_id = ? ORDER BY archived, updated_at DESC, id', [CHANNEL]);
+    return rows.map(row => this.parseReference(row));
+  }
+  async addReference(input = {}) {
+    const parsed = parseYouTubeReference(input.url);
+    if (!CATEGORIES.includes(input.category)) fail('Choose direct psychology or adjacent visual reference.');
+    const notes = text(input.notes || '', 4000, 'Notes');
+    const id = `reference_${hash([CHANNEL, parsed.url]).slice(0, 24)}`;
+    await this.db.executeQuery(`INSERT OR IGNORE INTO channel_references
+      (id, channel_id, kind, canonical_url, external_id, category, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, CHANNEL, parsed.kind, parsed.url, parsed.externalId, input.category, notes, now(), now()]);
+    return this.getReference(id);
+  }
+  async updateReference(id, input = {}) {
+    const current = await this.getReference(id);
+    if (input.category !== undefined && !CATEGORIES.includes(input.category)) fail('Invalid category');
+    if (input.archived !== undefined && typeof input.archived !== 'boolean') fail('archived must be true or false');
+    const notes = input.notes === undefined ? current.notes : text(input.notes, 4000, 'Notes');
+    await this.db.executeQuery(`UPDATE channel_references SET category = ?, notes = ?, archived = ?, revision = revision + 1, updated_at = ? WHERE id = ?`,
+      [input.category || current.category, notes, Number(input.archived ?? current.archived), now(), id]);
+    return this.getReference(id);
+  }
+
+  async fetchPublic(url, json = false) {
+    const response = await this.fetch(url, { redirect: 'error', signal: AbortSignal.timeout(12000), headers: { Accept: json ? 'application/json' : 'text/html' } });
+    if (!response.ok) fail(`Public metadata unavailable (HTTP ${response.status}). Saved reference retained.`, 502);
+    const reader = response.body.getReader();
+    const chunks = []; let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > 4 * 1024 * 1024) fail('Public metadata response exceeded 4 MB', 502);
+        chunks.push(Buffer.from(value));
+      }
+    } finally { await reader.cancel(); }
+    const body = Buffer.concat(chunks).toString('utf8');
+    return json ? JSON.parse(body) : body;
+  }
+
+  async inspectMetadata(id) {
+    const current = await this.getReference(id);
+    if (current.archived) fail('Restore this reference before refreshing metadata.');
+    try {
+      let metadata;
+      if (current.kind === 'video') {
+        const data = await this.fetchPublic(`https://www.youtube.com/oembed?url=${encodeURIComponent(current.canonical_url)}&format=json`, true);
+        if (!data.title || data.provider_name !== 'YouTube') fail('No usable YouTube metadata returned.', 502);
+        metadata = {
+          title: text(data.title, 1000, 'Public title'), author: String(data.author_name || '').slice(0, 500),
+          authorUrl: null, thumbnailUrl: safeThumbnail(data.thumbnail_url), description: null,
+          publicStatistics: null, identityVerified: false,
+          unavailable: ['Description and public statistics are not supplied by oEmbed.', 'No full-video review has been performed by this fetch.']
+        };
+        try { metadata.authorUrl = parseYouTubeReference(data.author_url).url; } catch { /* Optional field. */ }
+      } else {
+        const html = await this.fetchPublic(current.canonical_url);
+        const title = meta(html, 'og:title');
+        if (!title) fail('YouTube did not return a usable public channel page. Try again later.', 502);
+        const identity = html.match(/(?:"externalId"\s*:\s*"|itemprop="channelId" content=")(UC[\w-]{22})/);
+        metadata = {
+          title: title.slice(0, 1000), description: (meta(html, 'og:description') || '').slice(0, 5000) || null,
+          thumbnailUrl: safeThumbnail(meta(html, 'og:image')), verifiedChannelId: identity?.[1] || null,
+          identityVerified: Boolean(identity), publicStatistics: null,
+          unavailable: ['Public statistics unavailable in this metadata adapter.', 'Category is the creator’s classification, not independent competitor verification.']
+        };
+      }
+      metadata.sourceUrl = current.canonical_url;
+      metadata.retrievedAt = now();
+      metadata.sourceType = 'public_youtube_metadata';
+      const states = { ...current.reviewStates, METADATA_INSPECTED: { at: metadata.retrievedAt, method: 'public_metadata_fetch' } };
+      await this.db.executeQuery(`UPDATE channel_references SET metadata = ?, review_states = ?, last_attempt_at = ?, last_error = NULL, updated_at = ?, revision = revision + 1 WHERE id = ?`,
+        [JSON.stringify(metadata), JSON.stringify(states), metadata.retrievedAt, metadata.retrievedAt, id]);
+      return this.getReference(id);
+    } catch (error) {
+      await this.db.executeQuery('UPDATE channel_references SET last_attempt_at = ?, last_error = ? WHERE id = ?', [now(), 'Metadata could not be retrieved. Prior metadata and review states retained; retry when public access is available.', id]);
+      fail(error.status ? error.message : 'Public YouTube metadata could not be reached. Reference retained; retry later.', error.status || 502);
+    }
+  }
+
+  async recordReview(id, input = {}) {
+    const current = await this.getReference(id);
+    if (!['THUMBNAIL_INSPECTED', 'FULL_VIDEO_REVIEWED'].includes(input.state)) fail('Choose a supported creator review state.');
+    if (current.archived) fail('Restore this reference before reviewing.');
+    if (input.confirmed !== true) fail('Explicit creator confirmation is required.');
+    if (input.state === 'FULL_VIDEO_REVIEWED' && current.kind !== 'video') fail('Full-video review applies to an individual video.');
+    if (input.state === 'THUMBNAIL_INSPECTED' && !current.metadata.thumbnailUrl) fail('Fetch an available thumbnail before confirming inspection.');
+    const note = text(input.note || '', 4000, 'Review note');
+    if (!note) fail('Record what you actually reviewed.');
+    const states = { ...current.reviewStates, [input.state]: { at: now(), method: 'creator_attestation', note, referenceRevision: current.revision } };
+    await this.db.executeQuery('UPDATE channel_references SET review_states = ?, updated_at = ?, revision = revision + 1 WHERE id = ?', [JSON.stringify(states), now(), id]);
+    return this.getReference(id);
+  }
+
+  async saveLesson(id, input = {}) {
+    const reference = await this.getReference(id);
+    if (reference.archived) fail('Restore this reference before saving a new lesson.');
+    const finding = text(input.finding, 2000, 'Creative finding');
+    const application = text(input.application, 2000, 'Original application');
+    const uncertainty = text(input.uncertainty, 1000, 'Uncertainty');
+    const topic = text(input.topic, 200, 'Relevant psychology topic');
+    if (!finding || !application || !uncertainty || !topic) fail('Finding, original application, topic and uncertainty are required.');
+    const basis = input.basis;
+    if (!['METADATA_INSPECTED', 'THUMBNAIL_INSPECTED', 'FULL_VIDEO_REVIEWED', 'CREATOR_NOTE'].includes(basis)) fail('Choose an honest observation basis.');
+    if (basis !== 'CREATOR_NOTE' && !reference.reviewStates[basis]) fail('Complete the chosen inspection before citing it.');
+    const fingerprint = `creative_${hash([CHANNEL, id, basis, finding, application, topic, uncertainty])}`;
+    const existing = await this.db.getRow('SELECT id FROM learning_recommendations WHERE fingerprint = ?', [fingerprint]);
+    if (existing) return this.db.getLearningRecommendation(existing.id);
+    const lesson = await this.learning.saveCreativeObservation({
+      fingerprint, title: finding, rationale: application,
+      evidence: {
+        channelId: CHANNEL, referenceId: id, referenceRevision: reference.revision,
+        sourceUrl: reference.canonical_url, sourceTitle: reference.metadata.title || reference.external_id,
+        retrievedAt: reference.metadata.retrievedAt || null, observedAt: now(), basis, topic, uncertainty,
+        kind: 'creator_creative_observation', measuredAudienceResult: false
+      },
+      proposedChange: { target: 'script_planning', application, topic, autoApply: false }
+    });
+    const states = { ...reference.reviewStates, CREATIVE_LESSON_SAVED: { at: now(), lessonId: lesson.id } };
+    await this.db.executeQuery('UPDATE channel_references SET review_states = ?, updated_at = ?, revision = revision + 1 WHERE id = ?', [JSON.stringify(states), now(), id]);
+    return lesson;
+  }
+
+  async recommendations() {
+    if (this.pendingRecommendations) return this.pendingRecommendations;
+    this.pendingRecommendations = this.buildRecommendations();
+    try { return await this.pendingRecommendations; } finally { this.pendingRecommendations = null; }
+  }
+  async buildRecommendations() {
+    const profile = await this.db.getChannelProfile();
+    const memory = await this.learning.getCreativeMemory(CHANNEL);
+    const revision = await this.db.getRow('SELECT recorded_at FROM channel_profile_revisions WHERE channel_id = ? AND revision = ?', [CHANNEL, profile.revision]);
+    const context = `${profile.editorial_direction} ${profile.target_audience} ${profile.goal}`;
+    if (!/psychology|human behavior|human behaviour/i.test(context)) {
+      await this.db.executeQuery("UPDATE content_ideas SET status = 'superseded' WHERE recommendation_key IS NOT NULL AND status = 'recommended'");
+      return [];
+    }
+    const candidates = [];
+    for (const seed of STORY_SEEDS) {
+      if ((profile.bannedTopics || []).some(term => term.trim() && `${seed.title} ${seed.topic} ${seed.premise}`.toLowerCase().includes(term.toLowerCase().trim()))) continue;
+      const lessons = memory.filter(item => seed.terms.some(term => `${item.evidence.topic} ${item.title}`.toLowerCase().includes(term)));
+      const evidence = [{
+        sourceType: 'creator_channel_profile', channelId: CHANNEL, revision: profile.revision,
+        title: `${profile.channel_name}: creator editorial direction`, url: null,
+        retrievedAt: revision?.recorded_at || null, excerpt: profile.editorial_direction
+      }, ...lessons.map(item => ({
+        sourceType: 'creator_creative_observation', lessonId: item.id, revision: item.evidence.referenceRevision,
+        title: item.evidence.sourceTitle, url: item.evidence.sourceUrl, retrievedAt: item.evidence.retrievedAt,
+        observedAt: item.evidence.observedAt, basis: item.evidence.basis,
+        finding: item.title, application: item.rationale, uncertainty: item.evidence.uncertainty
+      }))];
+      const fingerprint = hash([CHANNEL, seed, profile.revision, lessons.map(item => item.fingerprint)]);
+      const recommendationKey = `editorial_${seed.key}_${fingerprint}`;
+      const id = `idea_${fingerprint.slice(0, 24)}`;
+      const candidate = {
+        ...seed, channelId: CHANNEL, profileRevision: profile.revision, evidence,
+        fit: `An everyday ${seed.topic} conflict told through action, reaction, consequence and payoff, following ${profile.channel_name}’s creator brief.`,
+        label: 'Provisional · local editorial candidate',
+        freshness: { profileRecordedAt: revision?.recorded_at || null, publicEvidenceRetrievedAt: lessons.map(item => item.evidence.retrievedAt).filter(Boolean) },
+        uncertainty: ['No live demand, search-volume, CTR or retention evidence is available for this recommendation.', 'The story is fictional and original; its psychological explanation needs factual research before production.', ...lessons.map(item => item.evidence.uncertainty)],
+        learningIds: lessons.map(item => item.id), createdAt: now(), schemaVersion: 1,
+        editorialDirection: profile.editorial_direction, creativePreferences: profile.creative_preferences, language: profile.language
+      };
+      await this.db.executeQuery(`INSERT OR IGNORE INTO content_ideas
+        (id, topic, angle, style, status, rationale, planning_context, recommendation_key) VALUES (?, ?, ?, 'story', 'recommended', ?, ?, ?)`,
+      [id, seed.title, seed.topic, candidate.fit, JSON.stringify(candidate), recommendationKey]);
+      await this.db.executeQuery("UPDATE content_ideas SET status = 'recommended' WHERE recommendation_key = ? AND status = 'superseded'", [recommendationKey]);
+      const row = await this.db.getRow('SELECT * FROM content_ideas WHERE recommendation_key = ?', [recommendationKey]);
+      candidates.push({ id: row.id, status: row.status, ...JSON.parse(row.planning_context) });
+    }
+    const currentIds = candidates.map(item => item.id);
+    await this.db.executeQuery(`UPDATE content_ideas SET status = 'superseded' WHERE recommendation_key IS NOT NULL AND status = 'recommended' AND id NOT IN (${currentIds.length ? currentIds.map(() => '?').join(',') : "''"})`, currentIds);
+    return candidates;
+  }
+
+  async reviewRecommendation(id, input = {}) {
+    const row = await this.db.getRow('SELECT * FROM content_ideas WHERE id = ? AND recommendation_key IS NOT NULL', [id]);
+    if (!row) fail('Recommendation not found', 404);
+    const context = JSON.parse(row.planning_context);
+    if (context.channelId !== CHANNEL) fail('Recommendation belongs to another channel', 404);
+    const current = await this.recommendations();
+    if (!current.some(item => item.id === id)) fail('Evidence or channel preferences changed. Review the current Home cards.', 409);
+    const note = input.note === undefined ? null : text(input.note, 4000, 'Creator review note');
+    if (note !== null) {
+      context.creatorReview = { note, at: now(), action: 'saved_for_planning', productionAuthorized: false, publicationAuthorized: false };
+      await this.db.executeQuery("UPDATE content_ideas SET status = 'reviewed', planning_context = ?, updated_at = ? WHERE id = ?", [JSON.stringify(context), now(), id]);
+    }
+    return { id, status: note === null ? row.status : 'reviewed', ...context, productionAuthorized: false, publicationAuthorized: false };
+  }
+
+  async getPlanningContext(topic) {
+    const profile = await this.db.getChannelProfile();
+    const allMemory = await this.learning.getCreativeMemory(CHANNEL);
+    const keywords = this.strategy.extractKeywords(topic);
+    const memory = allMemory.filter(item => keywords.some(term => `${item.evidence.topic} ${item.title}`.toLowerCase().includes(term)));
+    const rows = await this.db.getAllRows("SELECT planning_context FROM content_ideas WHERE topic = ? AND status = 'reviewed' ORDER BY updated_at DESC LIMIT 1", [topic]);
+    const selected = rows[0] ? JSON.parse(rows[0].planning_context) : null;
+    return {
+      channelId: CHANNEL, profileRevision: profile.revision, language: profile.language,
+      editorialDirection: profile.editorial_direction, creativePreferences: profile.creative_preferences,
+      creatorReviewedCandidate: selected,
+      creativeMemory: memory.map(item => ({ id: item.id, finding: item.title, application: item.rationale, evidence: item.evidence })),
+      policy: 'Creator observations are hypotheses, separate from measured audience results. No model weights have been retrained.'
+    };
+  }
+
+  async summary() {
+    const [references, memory, recommendations, profile] = await Promise.all([
+      this.listReferences(), this.learning.getCreativeMemory(CHANNEL), this.recommendations(), this.db.getChannelProfile()
+    ]);
+    const active = references.filter(item => !item.archived);
+    return { profile, references, memory, recommendations,
+      coverage: {
+        tracked: active.length, archived: references.length - active.length,
+        ...Object.fromEntries(REVIEW_STATES.map(state => [state, active.filter(item => item.reviewStates[state]).length])),
+        liveDemandAvailable: false, measuredAudienceResults: 'Available only through the existing official analytics workflow.'
+      }
+    };
+  }
+}
+
+module.exports = { ChannelIntelligenceService, parseYouTubeReference, safeThumbnail, REVIEW_STATES };
