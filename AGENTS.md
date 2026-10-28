@@ -1,4 +1,4 @@
-# Inside the Pattern development instructions
+# Mind Decode US development instructions (formerly Inside the Pattern)
 
 Follow the source-only Git workflow in `CONTRIBUTING.md` for every development task.
 
@@ -12,4 +12,6 @@ Follow the source-only Git workflow in `CONTRIBUTING.md` for every development t
 - Never force-push, reset history, overwrite unrelated work or update main without explicit creator authorization.
 - Never commit/push `.env`, API keys, OAuth credentials/tokens, runtime SQLite files, generated/imported media, local backup archives, dependencies or private logs.
 - Off-device cloud/external/encrypted backup setup is deferred at the creator's request. Do not ask for a backup destination/passphrase or block development on it. GitHub source preservation is the current backup requirement.
-- Keep Setup Mode and existing Manual Flow/clean-render safety contracts unless explicitly authorized otherwise. No paid generation or YouTube writes in milestone 1.5.
+- The creator confirmed Mind Decode US is a rebrand of the existing channel UC9m5HVzYeXT0H03X_5MwYMw. Keep original channel/publication records and their names/timestamps; the local creator profile is authoritative for future planning, not an automatic public YouTube write.
+- Future positioning: Human History, Psychology and Science through original stickman-animated storytelling. Use the versioned profile and shared taxonomy; distinguish evidence, interpretation, uncertainty and dramatization. Keep measured learning in comparable pillar/format/editorial-era cohorts.
+- Keep Setup Mode and existing Manual Flow/clean-render safety contracts unless explicitly authorized otherwise. No paid generation or YouTube writes in this rebrand task.

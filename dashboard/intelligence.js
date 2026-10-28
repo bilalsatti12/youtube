@@ -1,11 +1,21 @@
-/* global $, ui, escapeHTML, formatDate, api, showToast, refreshDashboard */
+/* global $, ui, escapeHTML, api, showToast, refreshDashboard */
 /* exported renderIntelligence */
 const intelligenceLabels = {
   METADATA_INSPECTED: 'Metadata inspected', THUMBNAIL_INSPECTED: 'Thumbnail inspected',
   FULL_VIDEO_REVIEWED: 'Full video reviewed', CREATIVE_LESSON_SAVED: 'Creative lesson saved',
-  direct_psychology: 'Direct psychology', adjacent_visual: 'Adjacent visual reference', CREATOR_NOTE: 'Creator note only'
+  direct_psychology: 'Direct psychology', human_history_evolution: 'Human history & evolution', archaeology_science: 'Archaeology / science explainer', adjacent_visual: 'Adjacent illustrated storytelling', CREATOR_NOTE: 'Creator note only'
 };
-const intelDate = value => value ? formatDate(value) : 'Not retrieved';
+const referenceCategoryOptions = selected => ['direct_psychology', 'human_history_evolution', 'archaeology_science', 'adjacent_visual'].map(value => `<option value="${value}" ${value === selected ? 'selected' : ''}>${intelligenceLabels[value]}</option>`).join('');
+const intelDate = value => {
+  if (!value) return 'Not retrieved';
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Invalid source date';
+  return new Intl.DateTimeFormat(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric',
+    ...(dateOnly ? { timeZone: 'UTC' } : { timeZone: ui.state?.profile?.timezone || 'UTC', hour: 'numeric', minute: '2-digit' })
+  }).format(date);
+};
 const intelText = value => escapeHTML(value || 'Unavailable');
 
 function renderChannelEvidence(channel = {}) {
@@ -13,7 +23,8 @@ function renderChannelEvidence(channel = {}) {
   const published = videos.filter(item => item.publicationStatus === 'public_published');
   $('#refresh-channel-evidence').disabled = !channel.channelId;
   $('#channel-evidence').innerHTML = channel.channelId ? `
-    <p><b>${intelText(channel.title || 'Creator-provided historical channel')}</b> · ${channel.identityVerified ? 'Public identity verified' : 'Historical identity awaiting verification'}</p>
+    <p><b>Local creator identity: ${intelText(ui.state?.profile?.channel_name)}</b> · ${intelText(ui.state?.profile?.editorialMetadata?.identityBinding?.status || 'Historical profile')}</p>
+    <p>Saved public name: <b>${intelText(channel.title || 'Creator-provided historical channel')}</b> · ${channel.identityVerified ? 'Public identity verified at retrieval' : 'Historical identity awaiting verification'}</p>
     <p class="freshness"><a href="https://www.youtube.com/channel/${escapeHTML(channel.channelId)}" target="_blank" rel="noopener noreferrer">${intelText(channel.channelId)}</a> · retrieved ${intelDate(channel.retrievedAt)}</p>
     <p>${published.length} currently verified public published videos in this coverage · ${ui.state?.pipeline?.length || 0} local production record(s), counted separately.</p>
     <p class="callout">${intelText(channel.inventoryCoverage || 'Historical creator references only.')}<br>Official impressions, CTR and retention: unavailable. Public view counters below are separate from authorized Analytics measurements.</p>
@@ -24,6 +35,7 @@ function renderChannelEvidence(channel = {}) {
 function evidenceHTML(sources = []) {
   return sources.map(source => `<li>${source.url ? `<a href="${escapeHTML(source.url)}" target="_blank" rel="noopener noreferrer">${intelText(source.title)}</a>` : intelText(source.title)}
     <small>${intelText(source.sourceType)} · ${source.revision ? `revision ${Number(source.revision)} · ` : ''}retrieved ${intelDate(source.retrievedAt)}${source.publishedAt ? ` · published ${intelDate(source.publishedAt)}` : ''}${source.basis ? ` · ${intelText(intelligenceLabels[source.basis])}` : ''}</small>
+    ${source.inspectionMethod ? `<p>Inspection: ${intelText(source.inspectionMethod)}</p>` : ''}${source.boundedFinding ? `<p>Bounded finding: ${intelText(source.boundedFinding)}</p>` : ''}
     ${source.finding ? `<p>Observation: ${intelText(source.finding)}</p><p>Possible application: ${intelText(source.application)}</p>` : ''}</li>`).join('');
 }
 
@@ -33,6 +45,8 @@ window.renderIntelligence = function renderIntelligence(data) {
     return;
   }
   $('#profile-revision').textContent = `Creator profile · revision ${data.profile.revision} · ${data.profile.language}. Preferences are separate from measured audience results.`;
+  $('#channel-editorial-label').textContent = `${data.profile.channel_name} · EDITORIAL INTELLIGENCE`;
+  $('#profile-identity-status').textContent = `${data.profile.editorialMetadata?.identityBinding?.status || 'Historical profile; identity binding unspecified'} · weekly cadence is a creator target. Historical public metadata keeps its original name and retrieval time. Learning compares matching pillar/format/era cohorts.`;
   renderChannelEvidence(data.channel);
   const snapshot = JSON.stringify(data.recommendations);
   if ($('#home-recommendations').dataset.snapshot !== snapshot) {
@@ -40,6 +54,7 @@ window.renderIntelligence = function renderIntelligence(data) {
     <article class="recommendation-card" data-recommendation-card="${escapeHTML(item.id)}">
       <div class="recommendation-number">STORY 0${index + 1} <span>${intelText(item.topic)}</span></div>
       <p class="provisional-label">${intelText(item.label)}</p>
+      <p class="freshness">${(item.pillars || []).map(id => intelText(data.taxonomy?.find(pillar => pillar.id === id)?.label || id)).join(' + ')} · ${intelText(item.narrativeMode || 'fictional_everyday')}</p>
       ${item.strongestProvisional ? '<p class="editorial-pick">Provisional strongest · editorial choice, no performance forecast</p>' : ''}
       <h3>${intelText(item.title)}</h3><p class="audience-question">${intelText(item.audienceProblem)}</p>
       <div class="story-field"><b>Why it fits</b><p>${intelText(item.fit)}</p></div>
@@ -51,6 +66,7 @@ window.renderIntelligence = function renderIntelligence(data) {
         <b>Possible visual scenes</b><ol>${item.scenes.map(scene => `<li>${intelText(scene)}</li>`).join('')}</ol>
         <div class="story-field"><b>Thumbnail & title direction</b><p>${intelText(item.packaging)}</p></div>
         <b>Actual evidence</b><ul class="evidence-list">${evidenceHTML(item.evidence)}</ul>
+        ${item.reconstruction ? `<b>Evidence & reconstruction boundaries</b>${Object.entries(item.reconstruction).map(([tier, entries]) => `<p><b>${intelText(tier.replaceAll('_',' '))}</b></p><ul>${entries.map(entry => `<li>${intelText(entry)}</li>`).join('')}</ul>`).join('')}` : ''}
         <b>Selection reasoning</b><ul>${(item.selectionReasons || []).map(value => `<li>${intelText(value)}</li>`).join('')}</ul>
         ${(item.exclusions || []).length ? `<p class="freshness">Excluded repeated mechanisms: ${item.exclusions.map(value => intelText(value.theme)).join(', ')}.</p>` : ''}
         <b>Missing evidence & uncertainty</b><ul>${item.uncertainty.map(value => `<li>${intelText(value)}</li>`).join('')}</ul>
@@ -58,7 +74,7 @@ window.renderIntelligence = function renderIntelligence(data) {
       <p class="freshness">Creator brief: ${intelDate(item.freshness.profileRecordedAt)} · ${item.learningIds.length} relevant saved lesson(s). Live demand not retrieved.</p>
       <button class="button secondary full" data-review-recommendation="${escapeHTML(item.id)}">${item.status === 'reviewed' ? 'Revisit creator review' : 'Select / Review story'} →</button>
       ${item.strongestProvisional ? `<button class="text-button full" data-planning-preview="${escapeHTML(item.id)}">Inspect opening concept & learning trace</button>` : ''}
-    </article>`).join('') : '<p class="empty">No suitable story candidates for the current editorial direction and blocked topics. Update your creator profile to provide useful psychology context.</p>';
+    </article>`).join('') : '<p class="empty">No suitable story candidates for the current editorial direction and blocked topics. Update your creator profile to provide useful topic context.</p>';
   $('#home-recommendations').dataset.snapshot = snapshot;
   }
   const coverage = data.coverage;
@@ -69,7 +85,7 @@ window.renderIntelligence = function renderIntelligence(data) {
   renderReferences(data.references);
   $('#creative-memory').innerHTML = data.memory.length ? data.memory.map(item => `
     <article class="memory-entry"><span class="provisional-label">${item.evidence.observer === 'assistant' ? 'Assistant metadata observation · creator approval pending' : 'Creator observation'} · ${intelText(intelligenceLabels[item.evidence.basis])}</span><h3>${intelText(item.title)}</h3>
-    <p><b>Original application:</b> ${intelText(item.rationale)}</p><p><b>Topic:</b> ${intelText(item.evidence.topic)}</p>
+    <p><b>Original application:</b> ${intelText(item.rationale)}</p><p><b>Topic:</b> ${intelText(item.evidence.topic)}</p>${item.evidence.strategyVersion ? `<p class="freshness">Editorial era: ${intelText(item.evidence.strategyVersion)} · profile revision ${Number(item.evidence.profileRevision)} · ${(item.evidence.contentPillars || []).map(intelText).join(' + ')}</p>` : ''}
     <p><b>Uncertainty:</b> ${intelText(item.evidence.uncertainty)}</p><p class="freshness"><a href="${escapeHTML(item.evidence.sourceUrl)}" target="_blank" rel="noopener noreferrer">${intelText(item.evidence.sourceTitle)}</a> · reference revision ${Number(item.evidence.referenceRevision)} · observed ${intelDate(item.evidence.observedAt)}</p></article>`).join('') : '<div class="empty">No creative lessons yet. Add a reference, inspect it honestly, then save a specific observation and an original application.</div>';
 };
 
@@ -92,8 +108,8 @@ function renderReferences(references = ui.state?.intelligence?.references || [])
 function addReferenceDialog() {
   $('#reference-detail').innerHTML = `<div class="dialog-heading"><div><p class="eyebrow">PUBLIC YOUTUBE REFERENCES</p><h2>Add competitor / video</h2></div><button class="close-button" data-close aria-label="Close">×</button></div>
     <form id="add-reference-form" class="settings-form"><label><span>YouTube channel URL, channel ID or video URL</span><input name="url" required maxlength="500" placeholder="https://www.youtube.com/@channel or https://youtu.be/…"></label>
-    <label><span>Category</span><select name="category"><option value="direct_psychology">Direct psychology competitor</option><option value="adjacent_visual">Adjacent visual reference</option></select></label>
-    <label><span>Useful notes</span><textarea name="notes" maxlength="4000" rows="3" placeholder="What makes this reference useful to Inside the Pattern?"></textarea></label>
+    <label><span>Category</span><select name="category">${referenceCategoryOptions('direct_psychology')}</select></label>
+    <label><span>Useful notes</span><textarea name="notes" maxlength="4000" rows="3" placeholder="What makes this reference useful to our channel?"></textarea></label>
     <p class="callout">Adding a URL saves a reference. Fetch public metadata separately, then record the inspection you actually performed.</p><p class="inline-error" data-form-error role="alert"></p>
     <button type="submit" class="button primary">Save reference</button></form>`;
   $('#reference-dialog').showModal();
@@ -113,7 +129,7 @@ async function openReference(id) {
     <button class="button secondary" data-refresh-reference="${escapeHTML(id)}" ${item.archived ? 'disabled' : ''}>Fetch public metadata</button>
     ${item.kind === 'channel' && metadata.identityVerified ? `<button class="button secondary" data-reference-feed="${escapeHTML(id)}">Refresh recent public uploads</button><details><summary>Public upload evidence · ${(metadata.recentVideos || []).length} recent entries</summary><p class="freshness">${intelText(metadata.feedCoverage)}</p><ul>${(metadata.recentVideos || []).map(video => `<li><a href="https://www.youtube.com/watch?v=${escapeHTML(video.videoId)}" target="_blank" rel="noopener noreferrer">${intelText(video.title)}</a><small> · ${intelDate(video.publishedAt)}</small></li>`).join('')}</ul></details>` : ''}
     <div class="inspection-timeline">${['METADATA_INSPECTED', 'THUMBNAIL_INSPECTED', 'FULL_VIDEO_REVIEWED', 'CREATIVE_LESSON_SAVED'].map(state => `<p><b>${intelligenceLabels[state]}</b><span>${item.reviewStates[state] ? intelDate(item.reviewStates[state].at) : 'Not recorded'}</span>${item.reviewStates[state]?.note ? `<small>${intelText(item.reviewStates[state].note)}</small>` : ''}</p>`).join('')}</div>
-    <form class="settings-form reference-subform" data-edit-reference="${escapeHTML(id)}"><h3>Reference notes & category</h3><label><span>Category</span><select name="category"><option value="direct_psychology" ${item.category === 'direct_psychology' ? 'selected' : ''}>Direct psychology</option><option value="adjacent_visual" ${item.category === 'adjacent_visual' ? 'selected' : ''}>Adjacent visual reference</option></select></label><label><span>Notes</span><textarea name="notes" maxlength="4000" rows="3">${escapeHTML(item.notes)}</textarea></label><p data-form-error class="inline-error" role="alert"></p><button class="button secondary">Save notes & category</button></form>
+    <form class="settings-form reference-subform" data-edit-reference="${escapeHTML(id)}"><h3>Reference notes & category</h3><label><span>Category</span><select name="category">${referenceCategoryOptions(item.category)}</select></label><label><span>Notes</span><textarea name="notes" maxlength="4000" rows="3">${escapeHTML(item.notes)}</textarea></label><p data-form-error class="inline-error" role="alert"></p><button class="button secondary">Save notes & category</button></form>
     ${item.archived ? '<p class="callout">Archived reference. Restore it from the list to record new inspections or lessons.</p>' : `
     <form class="settings-form reference-subform" data-record-review="${escapeHTML(id)}"><h3>Record your actual inspection</h3>
       <label><span>Inspection</span><select name="state"><option value="THUMBNAIL_INSPECTED">Thumbnail inspected</option>${item.kind === 'video' ? '<option value="FULL_VIDEO_REVIEWED">Full video reviewed</option>' : ''}</select></label>
@@ -121,12 +137,12 @@ async function openReference(id) {
       <label class="confirmation-label"><input name="confirmed" type="checkbox" required> I personally completed the selected inspection.</label><p data-form-error class="inline-error" role="alert"></p><button class="button secondary">Record inspection</button></form>
     <form class="settings-form reference-subform" data-save-lesson="${escapeHTML(id)}"><h3>Save a reusable creative lesson</h3>
       <label><span>Observation basis</span><select name="basis"><option value="CREATOR_NOTE">Creator note only</option>${['METADATA_INSPECTED', 'THUMBNAIL_INSPECTED', 'FULL_VIDEO_REVIEWED'].filter(key => item.reviewStates[key]).map(key => `<option value="${key}">${intelligenceLabels[key]}</option>`).join('')}</select></label>
-      <label><span>Relevant psychology topic</span><input name="topic" required maxlength="200" placeholder="e.g. spotlight effect"></label>
+      <label><span>Relevant topic</span><input name="topic" required maxlength="200" placeholder="e.g. Ice Age clothing, human adaptation or cognitive bias"></label>
       <label><span>Specific creative finding</span><textarea name="finding" required maxlength="2000" rows="2"></textarea></label>
       <label><span>Original application for our stories</span><textarea name="application" required maxlength="2000" rows="2"></textarea></label>
       <label><span>Uncertainty / what is still unknown</span><textarea name="uncertainty" required maxlength="1000" rows="2"></textarea></label>
       <details><summary>Optional concrete story decision</summary><p>Use a specific, original action and consequence. Metadata observations remain hypotheses, not footage or audience results.</p>
-      <label><span>Target story</span><select name="targetTheme"><option value="">No structured change</option><option value="diffusion">Shared responsibility / the spill</option><option value="dissonance">Self justification / the apology</option><option value="memory">Reconstructive memory</option><option value="decision_fatigue">Decision fatigue</option></select></label>
+      <label><span>Target story</span><select name="targetTheme"><option value="">No structured change</option>${(ui.state?.intelligence?.storyThemes || []).map(theme => `<option value="${escapeHTML(theme.key)}">${intelText(theme.title)}</option>`).join('')}</select></label>
       ${[['openingAction','Visible opening action'],['immediateConsequence','Immediate consequence'],['hook','Opening curiosity'],['visualBeat','First visual beat'],['rationale','Why the evidence supports this proposed transfer']].map(([name,label]) => `<label><span>${label}</span><textarea name="${name}" maxlength="1000" rows="2"></textarea></label>`).join('')}</details>
       <p data-form-error class="inline-error" role="alert"></p><button class="button primary">Save creative lesson</button></form>`}`;
   if (item.kind === 'channel') {
@@ -147,6 +163,7 @@ async function openRecommendation(id) {
     <h3>Missing evidence & uncertainty</h3><ul>${item.uncertainty.map(value => `<li>${intelText(value)}</li>`).join('')}</ul>
     <h3>Why this story was selected</h3><ul>${(item.selectionReasons || []).map(value => `<li>${intelText(value)}</li>`).join('')}</ul>
     ${item.storyDecision?.appliedLessons?.length ? `<h3>Concrete learning change</h3><p><b>Before:</b> ${intelText(item.storyDecision.before.openingAction)}</p><p><b>Proposed opening action:</b> ${intelText(item.storyDecision.openingAction)}</p><p><b>Consequence:</b> ${intelText(item.storyDecision.immediateConsequence)}</p><button class="button secondary" data-planning-preview="${escapeHTML(id)}">Inspect saved script-request preview</button>` : ''}
+    <h3>Narrative mode & evidence boundaries</h3><p>${intelText(item.narrativeMode)} · original stickman visual direction. The 80–90% main-story screen-time goal is flexible, not an image quota.</p>${item.reconstruction ? Object.entries(item.reconstruction).map(([tier, entries]) => `<h4>${intelText(tier.replaceAll('_',' '))}</h4><ul>${entries.map(entry => `<li>${intelText(entry)}</li>`).join('')}</ul>`).join('') : '<p>The characters and everyday situation are fictional illustrations; factual explanations still need research.</p>'}
     <form class="settings-form reference-subform" data-topic-review="${escapeHTML(id)}"><label><span>Creator feedback</span><select name="decision"><option value="explore">Explore this story</option><option value="defer">Defer for now</option><option value="too_similar">Too similar to covered subjects</option><option value="reject">Reject this mechanism</option></select></label><label><span>Creator review notes / changes for script planning</span><textarea name="note" maxlength="4000" rows="3">${escapeHTML(item.creatorReview?.note || '')}</textarea></label><p class="inline-error" data-form-error role="alert"></p><button class="button primary">Save planning review</button></form>`;
   if (item.creatorReview?.decision) $('#content-detail [name="decision"]').value = item.creatorReview.decision;
   if (!$('#content-dialog').open) $('#content-dialog').showModal();
@@ -155,7 +172,10 @@ async function openRecommendation(id) {
 async function openPlanningPreview(id) {
   const { result: preview } = await api(`/api/recommendations/${encodeURIComponent(id)}/planning-preview`, { method: 'POST', body: '{}' });
   const plan = preview.scriptRequest.storyPlan;
-  $('#content-detail').innerHTML = `<div class="dialog-heading"><div><p class="eyebrow">SAVED PLANNING PREVIEW · NO MODEL CALL</p><h2>Opening concept for creator review</h2></div><button class="close-button" data-close aria-label="Close">×</button></div><p class="callout">No script, narration or video was generated. Creator approval and production authorization remain false.</p><h3>${intelText(preview.scriptRequest.topic)}</h3><p class="opening-concept">${intelText(preview.openingConcept)}</p><h3>Opening curiosity</h3><p>${intelText(plan.openingHook)}</p><h3>Exact change in the real script-request consumer</h3><p><b>Before:</b> ${intelText(plan.beforeLearning.openingAction)}</p><p><b>After:</b> ${intelText(plan.openingAction)}</p><p><b>Consequence:</b> ${intelText(plan.immediateConsequence)}</p><h3>First visual beat</h3><p>${intelText(plan.visualBeats[0])}</p><h3>Saved source trace</h3><ul>${preview.scriptRequest.sourceTrace.map(item => `<li><a href="${escapeHTML(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">${intelText(item.sourceUrl)}</a><p>${intelText(item.inspectionMethod)} · ${intelText(item.rationale)}</p></li>`).join('')}</ul><h3>Unknowns</h3><ul>${preview.scriptRequest.missingEvidence.map(value => `<li>${intelText(value)}</li>`).join('')}</ul>`;
+  $('#content-detail').innerHTML = `<div class="dialog-heading"><div><p class="eyebrow">SAVED PLANNING PREVIEW · NO MODEL CALL</p><h2>Opening concept for creator review</h2></div><button class="close-button" data-close aria-label="Close">×</button></div><p class="callout">No script, narration or video was generated. Creator approval and production authorization remain false.</p><h3>${intelText(preview.scriptRequest.topic)}</h3><p class="opening-concept">${intelText(preview.openingConcept)}</p><h3>Opening curiosity</h3><p>${intelText(plan.openingHook)}</p><h3>${preview.scriptRequest.sourceTrace.length ? 'Exact change in the real script-request consumer' : 'Proposed structured opening · no applied learning lesson'}</h3><p><b>Before:</b> ${intelText(plan.beforeLearning.openingAction)}</p><p><b>After:</b> ${intelText(plan.openingAction)}</p><p><b>Consequence:</b> ${intelText(plan.immediateConsequence)}</p><h3>First visual beat</h3><p>${intelText(plan.visualBeats[0])}</p><h3>Saved source trace</h3><ul>${preview.scriptRequest.sourceTrace.map(item => `<li><a href="${escapeHTML(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">${intelText(item.sourceUrl)}</a><p>${intelText(item.inspectionMethod)} · ${intelText(item.rationale)}</p></li>`).join('')}</ul><h3>Unknowns</h3><ul>${preview.scriptRequest.missingEvidence.map(value => `<li>${intelText(value)}</li>`).join('')}</ul>`;
+  const boundaries = document.createElement('section');
+  boundaries.innerHTML = `<h3>Narrative mode & evidence classes</h3><p>${intelText(preview.scriptRequest.narrativeMode)} · ${(preview.scriptRequest.contentPillars || []).map(intelText).join(' + ')}</p>${Object.entries(preview.scriptRequest.evidenceClasses || {}).map(([tier, entries]) => `<h4>${intelText(tier.replaceAll('_',' '))}</h4><ul>${entries.map(entry => `<li>${intelText(entry)}</li>`).join('')}</ul>`).join('')}<h3>Scholarly sources supplied to planning</h3><ul class="evidence-list">${evidenceHTML(preview.scriptRequest.researchSources || [])}</ul><p class="callout">The main-story illustration target concerns screen time and remains flexible. This is not an image quota. Approved character references remain authoritative.</p>`;
+  $('#content-detail').appendChild(boundaries);
   if (!$('#content-dialog').open) $('#content-dialog').showModal();
 }
 

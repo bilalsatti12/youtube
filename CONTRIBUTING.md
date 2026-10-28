@@ -76,7 +76,7 @@ Check the [open issues](https://github.com/darkzOGx/youtube-automation-agent/iss
 
 Use the bug report template — it asks for the startup capability check (`🔎 Capability check:` block), which diagnoses most issues instantly.
 
-## Inside the Pattern private development workflow
+## Mind Decode US private development workflow (formerly Inside the Pattern)
 
 The creator authorizes routine commits and pushes of verified non-secret project source to `https://github.com/bilalsatti12/youtube.git` on `dev/inside-the-pattern`.
 

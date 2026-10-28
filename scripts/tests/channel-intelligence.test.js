@@ -16,6 +16,7 @@ async function testChannelIntelligence() {
   const check = () => { checks++; };
   try {
     await db.initialize();
+    await db.saveChannelProfile({ channelName: 'Inside the Pattern', editorialDirection: 'Psychology and everyday human behavior', language: 'English' });
     const requested = [];
     let unavailable = false;
     const service = new ChannelIntelligenceService(db, { fetch: async (url, options) => {

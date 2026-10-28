@@ -29,6 +29,7 @@ const { GrowthExperimentService } = require('./utils/growth-experiment-service')
 const { AITextService } = require('./utils/ai-text-service');
 const { DiscoverabilityService } = require('./utils/discoverability-service');
 const { ChannelIntelligenceService } = require('./utils/channel-intelligence-service');
+const { validateEditorialMetadata } = require('./utils/channel-editorial-context');
 const { version } = require('./package.json');
 const chalk = require('chalk');
 
@@ -1537,6 +1538,10 @@ class YouTubeAutomationAgent {
         ? strategyContext.researchSources
         : [];
       generated.creativeContext = await (await this.getChannelIntelligence()).getPlanningContext(topic || generated.topic);
+      if (generated.creativeContext.creatorReviewedCandidate && !generated.creativeContext.requiresReReview) {
+        generated.contentPillars = generated.creativeContext.creatorReviewedCandidate.pillars || generated.contentPillars;
+        generated.narrativeMode = generated.creativeContext.creatorReviewedCandidate.narrativeMode || generated.narrativeMode;
+      }
       return generated;
     });
     this.logger.info(`Strategy generated: ${strategy.topic}`);
@@ -1732,6 +1737,7 @@ class YouTubeAutomationAgent {
   validateProfile(input) {
     const textFields = ['channelName', 'goal', 'targetAudience', 'brandVoice', 'defaultStyle', 'callToAction', 'visualStyle', 'timezone', 'language', 'editorialDirection', 'creativePreferences'];
     const result = {};
+    if (input.editorialMetadata !== undefined) result.editorialMetadata = validateEditorialMetadata(input.editorialMetadata);
     for (const field of textFields) {
       if (input[field] !== undefined) {
         if (typeof input[field] !== 'string') throw new Error(`${field} must be text`);

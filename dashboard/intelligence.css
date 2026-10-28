@@ -1,4 +1,7 @@
 .intelligence-home { margin-bottom: 32px; }
+.pillar-options { border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: flex; gap: 18px; flex-wrap: wrap; }
+.pillar-options label { display: flex !important; align-items: center; gap: 8px; font-size: 13px; }
+.pillar-options input { width: auto !important; }
 .channel-evidence-panel { margin-bottom: 24px; }
 .channel-evidence-panel p { font-size: 13px; line-height: 1.7; }
 .channel-inventory { overflow-x: auto; margin-top: 20px; }

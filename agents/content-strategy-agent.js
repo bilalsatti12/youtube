@@ -1,5 +1,6 @@
 const { Logger } = require('../utils/logger');
 const { AITextService } = require('../utils/ai-text-service');
+const { editorialPillars, editorialNarrativeMode } = require('../utils/channel-editorial-context');
 
 const PSYCHOLOGY_CONCEPTS = [
   'sunk cost fallacy', 'sunk cost', 'social anxiety', 'spotlight effect', 'people pleasing',
@@ -9,7 +10,10 @@ const PSYCHOLOGY_CONCEPTS = [
   'learned helplessness', 'impostor syndrome', 'imposter syndrome', 'self sabotage', 'social proof',
   'status quo bias', 'emotional contagion', 'intermittent reinforcement', 'avoidance coping',
   'negativity bias', 'availability heuristic', 'bystander effect', 'fundamental attribution error',
-  'delayed gratification', 'intrinsic motivation', 'procrastination', 'perfectionism', 'boundaries', 'psychology'
+  'delayed gratification', 'intrinsic motivation', 'procrastination', 'perfectionism', 'boundaries', 'psychology',
+  'ancient humans', 'ice age survival', 'prehistoric technology', 'human evolution', 'archaeology',
+  'early civilizations', 'historical turning points', 'evolutionary explanations', 'behavioral science',
+  'human adaptations', 'scientific discoveries', 'paleolithic sewing', 'eyed needles', 'high altitude adaptation', 'epas1'
 ];
 
 class ContentStrategyAgent {
@@ -88,7 +92,7 @@ class ContentStrategyAgent {
   }
 
   async analyzeCompetitors() {
-    const tracked = this.db.getAllRows ? await this.db.getAllRows("SELECT external_id, metadata FROM channel_references WHERE kind = 'channel' AND archived = 0 AND category = 'direct_psychology' AND channel_id = 'default'").catch(() => []) : [];
+    const tracked = this.db.getAllRows ? await this.db.getAllRows("SELECT external_id, metadata FROM channel_references WHERE kind = 'channel' AND archived = 0 AND category IN ('direct_psychology', 'human_history_evolution', 'archaeology_science') AND channel_id = 'default'").catch(() => []) : [];
     const competitorChannels = [...new Set([
       ...(process.env.COMPETITOR_CHANNELS || '').split(',').map(value => value.trim()).filter(Boolean),
       ...tracked.map(row => /^UC[\w-]{22}$/.test(row.external_id) ? row.external_id : JSON.parse(row.metadata).verifiedChannelId).filter(Boolean)
@@ -248,10 +252,14 @@ class ContentStrategyAgent {
 
   async generateContentStrategy(requestedTopic = null) {
     try {
+      this.editorialProfile = this.db.getChannelProfile ? await this.db.getChannelProfile() : null;
       let topic, angle, targetAudience, contentType;
 
       const aiStrategy = await this.generateContentStrategyWithAI(requestedTopic);
       if (aiStrategy) {
+        aiStrategy.contentPillars = editorialPillars(aiStrategy);
+        aiStrategy.narrativeMode = editorialNarrativeMode(aiStrategy);
+        aiStrategy.editorialMetadata = this.editorialProfile?.editorialMetadata || {};
         await this.db.saveContentStrategy(aiStrategy);
         this.logger.info(`Generated AI strategy for: ${aiStrategy.topic}`);
         return aiStrategy;
@@ -286,6 +294,9 @@ class ContentStrategyAgent {
         competitorAnalysis: this.getCompetitorInsights(topic),
         createdAt: new Date().toISOString()
       };
+      strategy.contentPillars = editorialPillars(strategy);
+      strategy.narrativeMode = editorialNarrativeMode(strategy);
+      strategy.editorialMetadata = this.editorialProfile?.editorialMetadata || {};
 
       // Save to database
       await this.db.saveContentStrategy(strategy);
@@ -299,6 +310,8 @@ class ContentStrategyAgent {
   }
 
   async researchAndPlanChannel(channelStrategy) {
+    const profile = this.db.getChannelProfile ? await this.db.getChannelProfile() : null;
+    this.editorialProfile = profile;
     const targetCount = Math.max(1, Math.min(5, Number(channelStrategy.videos_per_run || 1)));
     await this.analyzeTrends();
 
@@ -306,7 +319,7 @@ class ContentStrategyAgent {
       "SELECT topic, created_at FROM content_strategies WHERE created_at >= datetime('now', '-90 days') ORDER BY created_at DESC LIMIT 50"
     );
     const approvedLearnings = this.db.listLearningRecommendations
-      ? (await this.db.listLearningRecommendations({ status: 'approved', limit: 10, excludeCategory: 'creative_observation' })).filter(item => item.category !== 'creative_observation')
+      ? (await this.db.listLearningRecommendations({ status: 'approved', limit: 10, excludeCategory: 'creative_observation' })).filter(item => item.category !== 'creative_observation' && (!profile?.editorialMetadata?.strategyVersion || item.evidence?.editorialStrategyVersion === profile.editorialMetadata.strategyVersion))
       : [];
     const signals = this.trendingTopics.slice(0, 15).map(item => ({
       topic: item.topic,
@@ -326,6 +339,7 @@ class ContentStrategyAgent {
     ];
     const research = {
       generatedAt: new Date().toISOString(),
+      creatorEditorialProfile: profile?.editorialMetadata || {},
       sources: researchSources.length ? researchSources : ['No usable live signals returned; evergreen strategy fallback'],
       signals,
       sourceCatalog,
@@ -337,7 +351,8 @@ class ContentStrategyAgent {
         title: item.title,
         rationale: item.rationale,
         confidence: item.confidence,
-        proposedChange: item.proposedChange
+        proposedChange: item.proposedChange,
+        cohort: item.evidence?.cohort, contentPillars: item.evidence?.contentPillars || []
       }))
     };
 
@@ -373,6 +388,7 @@ Research signals: ${JSON.stringify(research.signals)}
 Allowed source catalog: ${JSON.stringify(research.sourceCatalog)}
 Recent topics to avoid repeating: ${JSON.stringify(research.recentTopics)}
 Operator-approved performance learnings to apply: ${JSON.stringify(research.approvedLearnings)}
+Creator editorial profile and reconstruction policy: ${JSON.stringify(research.creatorEditorialProfile || {})}
 Creator creative observations (hypotheses, separate from measured performance): ${JSON.stringify(research.creativeMemory || [])}
 
 Do not invent trend data, statistics, sources, URLs, or factual claims. Use only exact URLs from the supplied source catalog. Apply only the supplied approved learnings; pending or rejected recommendations are not authorized. Prefer evergreen topics when the supplied signals are weak. Learnings with category "audience_demand" are audience-requested topics mined from real comments on published videos; prefer planning a video that directly answers one when it fits the channel objective, and cite it in the rationale.`;
@@ -453,6 +469,8 @@ Do not invent trend data, statistics, sources, URLs, or factual claims. Use only
       .map(topic => topic.topic)
       .join(', ');
     const prompt = `You are selecting a YouTube content strategy.
+Creator profile, pillars and evidence policy: ${JSON.stringify(this.editorialProfile?.editorialMetadata || {})}
+Use relevant interdisciplinary pillars. Historical/scientific reconstructions must distinguish evidence, interpretation, uncertainty and dramatization. Do not invent demand or scientific certainty.
 Return only valid JSON with this exact shape:
 {
   "topic": "specific video topic",
@@ -553,6 +571,11 @@ Avoid fabricated claims and unsupported numbers.`;
   }
 
   getEvergreenFallbackTopics() {
+    if (this.editorialProfile?.editorialMetadata?.strategyVersion === 'mind_decode_us_v1') return [
+      'What Archaeological Sewing Tools Can Tell Us About Clothing',
+      'Why Context Changes How We Judge People',
+      'How Scientists Study Human Adaptation to High Altitude'
+    ];
     return [
       'Time Management Strategies That Actually Work',
       'Beginner Mistakes to Avoid When Learning a New Skill',
@@ -573,6 +596,7 @@ Avoid fabricated claims and unsupported numbers.`;
   }
 
   async generateAngle(topic) {
+    if (this.editorialProfile?.editorialMetadata?.strategyVersion === 'mind_decode_us_v1') return `An original visual investigation of ${topic}`;
     // Generate unique angle for the topic
     const angles = [
       `The Ultimate Guide to ${topic}`,
@@ -643,6 +667,7 @@ Avoid fabricated claims and unsupported numbers.`;
   }
 
   predictViews(topic) {
+    if (this.editorialProfile?.editorialMetadata?.strategyVersion === 'mind_decode_us_v1') return null;
     // Simplified view prediction based on topic score
     const topicData = this.trendingTopics.find(t => t.topic === topic);
     const baseViews = topicData ? topicData.score * 10000 : 5000;

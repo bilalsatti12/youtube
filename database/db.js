@@ -653,6 +653,7 @@ class Database {
       language: "TEXT DEFAULT 'English'",
       editorial_direction: "TEXT DEFAULT ''",
       creative_preferences: "TEXT DEFAULT ''",
+      editorial_metadata: "TEXT NOT NULL DEFAULT '{}'",
       revision: 'INTEGER DEFAULT 0'
     });
     await this.ensureColumns('content_ideas', {
@@ -1609,7 +1610,7 @@ class Database {
 
   async getChannelProfile() {
     const row = await this.getRow("SELECT * FROM channel_profiles WHERE id = 'default'");
-    return row ? { ...row, bannedTopics: JSON.parse(row.banned_topics || '[]') } : null;
+    return row ? { ...row, bannedTopics: JSON.parse(row.banned_topics || '[]'), editorialMetadata: JSON.parse(row.editorial_metadata || '{}') } : null;
   }
 
   async saveChannelProfile(profile) {
@@ -1637,11 +1638,13 @@ class Database {
       timezone: profile.timezone ?? current.timezone ?? 'Asia/Karachi',
       language: profile.language ?? current.language ?? 'English',
       editorial_direction: profile.editorialDirection ?? current.editorial_direction ?? '',
-      creative_preferences: profile.creativePreferences ?? current.creative_preferences ?? ''
+      creative_preferences: profile.creativePreferences ?? current.creative_preferences ?? '',
+      editorial_metadata: JSON.stringify(profile.editorialMetadata === undefined ? (current.editorialMetadata || {}) : require('../utils/channel-editorial-context').validateEditorialMetadata(profile.editorialMetadata, current.editorialMetadata || {}))
     };
     if (current.revision && Object.entries(fields).every(([key, value]) => value === current[key])) return current;
     const recordedAt = new Date().toISOString();
     const next = { ...current, ...fields, id: 'default', revision: (current.revision || 0) + 1,
+      editorialMetadata: JSON.parse(fields.editorial_metadata),
       bannedTopics: JSON.parse(fields.banned_topics), created_at: current.created_at || recordedAt, updated_at: recordedAt };
     // Store the complete snapshot first, then atomically expose all profile fields and its revision.
     // Dashboard readers can never see a half-updated profile or a revision without its provenance time.

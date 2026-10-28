@@ -36,6 +36,7 @@ async function testChannelEvidence() {
     assert.equal(context.identityVerified, true); assert.equal(context.fullInventoryAvailable, false);
     assert.equal(context.officialMeasurements.impressions, null); assert.equal(credentialCalls, 0); check();
     await db.initialize();
+    await db.saveChannelProfile({ channelName: 'Inside the Pattern', editorialDirection: 'Psychology and everyday human behavior', language: 'English' });
     const service = new ChannelIntelligenceService(db, { credentials: { readPublicChannelContext: async () => ({ ...context, videos: [
       { ...parsed, videoId: 'abcdefghijk', title: 'The Spotlight Effect', subjects: ['spotlight'], retrievedAt: new Date().toISOString() },
       { ...parsed, videoId: 'bcdefghijkl', title: 'The People Pleasing Trap: Saying No', subjects: ['boundaries'], retrievedAt: new Date().toISOString() },

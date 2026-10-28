@@ -116,6 +116,8 @@ function renderDashboard() {
   const actionableJobs = state.jobs.filter(job => ['queued', 'running', 'failed', 'interrupted'].includes(job.status));
 
   $('#brand-name').textContent = state.profile?.channel_name || 'Automation Studio';
+  document.title = `${state.profile?.channel_name || 'Creator Studio'} · Studio`;
+  if (ui.currentView === 'overview') $('#view-eyebrow').textContent = (state.profile?.channel_name || 'CHANNEL HOME').toUpperCase();
   $('#setup-banner').classList.toggle('hidden', !state.system.setupRequired);
   $('#system-label').textContent = state.system.setupRequired
     ? 'Setup required'
@@ -807,6 +809,8 @@ function populateSettings(profile = {}, settings = {}, providers = []) {
     language: profile.language,
     editorialDirection: profile.editorial_direction,
     creativePreferences: profile.creative_preferences,
+    channelDescription: profile.editorialMetadata?.description || '',
+    cadenceTargetPerWeek: profile.editorialMetadata?.cadenceTargetPerWeek || 1,
     defaultStyle: profile.default_style,
     callToAction: profile.call_to_action,
     visualStyle: profile.visual_style,
@@ -816,6 +820,7 @@ function populateSettings(profile = {}, settings = {}, providers = []) {
   for (const [name, value] of Object.entries(mapping)) {
     if (form.elements[name] && document.activeElement !== form.elements[name]) form.elements[name].value = value || '';
   }
+  form.querySelectorAll('[name="contentPillars"]').forEach(input => { input.checked = (profile.editorialMetadata?.contentPillars || ['psychology_behavior']).includes(input.value); });
   $('#approval-required').checked = settings.approval_required !== 'false';
   $('#notifications-enabled').checked = settings.notification_enabled !== 'false';
   const videoMapping = {
@@ -839,7 +844,7 @@ function switchView(view) {
   $$('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.view === view));
   $$('.view').forEach(item => item.classList.toggle('active', item.id === `${view}-view`));
   const titles = {
-    overview: ['INSIDE THE PATTERN', 'Find the next story.'],
+    overview: [(ui.state?.profile?.channel_name || 'Mind Decode US').toUpperCase(), 'Find the next story.'],
     references: ['CHANNEL INTELLIGENCE', 'Learn from the pattern.'],
     operator: ['AUTONOMOUS OPERATOR', 'Give YouTube Automation Agent the strategy.'],
     pipeline: ['CONTENT OPERATIONS', 'From idea to published.'],
@@ -950,7 +955,9 @@ function renderSceneEditor(item, canReview = true) {
   const narrationIssues = scenes.filter(scene => !['current', 'intentional_silence'].includes(scene.narrationStatus)).length;
   const storySceneCount = scenes.filter(scene => (scene.visualType || scene.flowMetadata?.visualType || 'story_scene') !== 'supporting_diagram').length;
   const diagramCount = scenes.length - storySceneCount;
-  const storyRatio = Math.round((storySceneCount / scenes.length) * 100);
+  const screenTime = scenes.reduce((sum, scene) => sum + Number(scene.duration || 0), 0);
+  const storyScreenTime = scenes.filter(scene => (scene.visualType || scene.flowMetadata?.visualType || 'story_scene') !== 'supporting_diagram').reduce((sum, scene) => sum + Number(scene.duration || 0), 0);
+  const storyRatio = screenTime > 0 ? Math.round(storyScreenTime / screenTime * 100) : 0;
   const missingAssetsCount = scenes.filter(scene => scene.status === 'missing_asset' || !scene.assetPath).length;
   const approvedCount = scenes.filter(scene => Boolean(scene.sceneApproved || scene.flowMetadata?.sceneApproved)).length;
   return `<section class="scene-repair-panel">
@@ -970,7 +977,7 @@ function renderSceneEditor(item, canReview = true) {
         ? '<button type="button" class="button secondary small" data-require-narration>Require narration</button>'
         : '<button type="button" class="button secondary small" data-intentional-silence>Use intentional silence</button>' : ''}
     </div>
-    <div class="scene-summary"><strong>${scenes.length} scenes</strong><span>${Math.round(scenes.reduce((sum, scene) => sum + Number(scene.duration || 0), 0))}s timeline</span><span>${storyRatio}% illustrated story (${storySceneCount} story / ${diagramCount} diagram)</span><span>${approvedCount}/${scenes.length} artwork approved</span><span>${scenes.filter(scene => scene.status !== 'ready').length} pending rebuild</span></div>
+    <div class="scene-summary"><strong>${scenes.length} scenes</strong><span>${Math.round(scenes.reduce((sum, scene) => sum + Number(scene.duration || 0), 0))}s timeline</span><span>${storyRatio}% story screen time (${storySceneCount} story / ${diagramCount} diagram)</span><span>${approvedCount}/${scenes.length} artwork approved</span><span>${scenes.filter(scene => scene.status !== 'ready').length} pending rebuild</span></div>
     <div class="scene-list">
       ${scenes.map((scene, index) => {
         const disabled = !canReview || scene.locked;
@@ -996,7 +1003,7 @@ function renderSceneEditor(item, canReview = true) {
               <div class="scene-status-row">${statusChip(scene.status)} ${statusChip(`narration_${scene.narrationStatus || 'unavailable'}`)} <span class="status ${visualType === 'supporting_diagram' ? 'warning' : 'success'}">${visualType === 'supporting_diagram' ? 'Supporting Diagram' : 'Story Scene'}</span> <span class="status ${sceneApproved ? 'success' : 'neutral'}" data-scene-approval-badge>${sceneApproved ? '✓ Artwork Approved' : 'Pending Approval'}</span><span>r${scene.revision}</span></div>
               <div class="form-grid two">
                 <label><span>Scene beat label</span><input data-scene-field="label" maxlength="120" value="${escapeHTML(scene.label)}" ${disabled ? 'disabled' : ''}></label>
-                <label><span>Visual beat type</span><select data-scene-field="visualType" ${disabled ? 'disabled' : ''}><option value="story_scene" ${visualType !== 'supporting_diagram' ? 'selected' : ''}>Illustrated Story Scene (80–90% target)</option><option value="supporting_diagram" ${visualType === 'supporting_diagram' ? 'selected' : ''}>Supporting Diagram (10–20% target)</option></select></label>
+                <label><span>Visual beat type</span><select data-scene-field="visualType" ${disabled ? 'disabled' : ''}><option value="story_scene" ${visualType !== 'supporting_diagram' ? 'selected' : ''}>Illustrated story scene · flexible screen-time target</option><option value="supporting_diagram" ${visualType === 'supporting_diagram' ? 'selected' : ''}>Supporting diagram · where useful</option></select></label>
               </div>
               <label><span>Duration (seconds)</span><input data-scene-field="duration" type="number" min="2" max="600" step="0.5" value="${escapeHTML(scene.duration)}" ${disabled ? 'disabled' : ''}></label>
             </div>
@@ -1858,6 +1865,7 @@ $('#profile-form').addEventListener('submit', async event => {
   const form = event.currentTarget;
   const values = Object.fromEntries(new FormData(form));
   values.expectedRevision = Number(form.dataset.revision || ui.state.profile.revision);
+  values.editorialMetadata = { description: values.channelDescription, contentPillars: new FormData(form).getAll('contentPillars'), cadenceTargetPerWeek: Number(values.cadenceTargetPerWeek) };
   values.bannedTopics = values.bannedTopics.split(',').map(value => value.trim()).filter(Boolean);
   try {
     await mutate('/api/profile', 'PUT', values, 'Channel setup saved.');

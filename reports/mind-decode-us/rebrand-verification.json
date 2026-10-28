@@ -1,0 +1,108 @@
+{
+  "verifiedAt": "2026-10-28T12:30:03.532Z",
+  "channelName": "Mind Decode US",
+  "profileRevision": 2,
+  "channelId": "UC9m5HVzYeXT0H03X_5MwYMw",
+  "identityStatus": "creator_confirmed_rebrand",
+  "descriptionCharacters": 960,
+  "contentPillars": [
+    "human_history_evolution",
+    "psychology_behavior",
+    "science_human_nature"
+  ],
+  "weeklyTarget": 1,
+  "cadenceIsCreatorTarget": true,
+  "recommendations": [
+    {
+      "title": "The Stitch That Kept the Cold Out",
+      "pillars": [
+        "human_history_evolution",
+        "science_human_nature"
+      ],
+      "mode": "evidence_grounded_reconstruction"
+    },
+    {
+      "title": "The Mountain That Made Air Feel Smaller",
+      "pillars": [
+        "science_human_nature",
+        "human_history_evolution"
+      ],
+      "mode": "scientific_explainer"
+    },
+    {
+      "title": "The Stranger Leo Had Already Judged",
+      "pillars": [
+        "psychology_behavior"
+      ],
+      "mode": "fictional_everyday"
+    }
+  ],
+  "referenceCategories": [
+    "direct_psychology",
+    "human_history_evolution",
+    "archaeology_science",
+    "adjacent_visual"
+  ],
+  "scriptEvidenceClasses": [
+    "established_evidence",
+    "scholarly_interpretation",
+    "uncertain_or_debated",
+    "dramatized_illustration"
+  ],
+  "mainStoryScreenTimeTarget": [
+    0.8,
+    0.9
+  ],
+  "fixedImageQuota": false,
+  "history": {
+    "beforeHash": "ab88048dff244914e428cf30447df3f740ad1eaacb7cde3e12c18979c0319c15",
+    "afterHash": "ab88048dff244914e428cf30447df3f740ad1eaacb7cde3e12c18979c0319c15",
+    "rowsUnchanged": true,
+    "productions": 1,
+    "scenes": 5,
+    "publicVideoReferences": 4,
+    "sourceReferences": 4,
+    "creativeLessons": 1,
+    "profileRevision1Preserved": true
+  },
+  "verification": {
+    "lint": "passed",
+    "suitesPassed": 53,
+    "suitesFailed": 0,
+    "focusedRebrandChecks": 22,
+    "browserChecks": 8,
+    "browserErrors": [],
+    "desktopChecks": [
+      "Canonical versioned profile, exact description, confirmed existing-channel rebrand, three pillars and weekly creator target display correctly.",
+      "Three distinct provisional cards contain fit, curiosity, story, visuals, sources, freshness and uncertainty; interdisciplinary recommendations remain multi-tagged.",
+      "Real script-request preview displays four evidence classes and scholarly sources; saved planning survives reload without model use, approval or production.",
+      "Full profile form saves unchanged and reloads without creating a spurious revision or losing the identity binding.",
+      "Four reference categories and new-era Creative Memory story targets work; one disposable reference changes category and survives reload without implying inspection.",
+      "Existing five-scene Manual Flow production retains copy prompt, scene navigation, upload controls and video source.",
+      "Setup Mode remains active, production returns 409, no running generation jobs and no browser JavaScript errors.",
+      "Full-row comparison confirms productions, scenes, public evidence, original references, lessons and profile revisions unchanged after fixture cleanup."
+    ],
+    "restartPersistence": "Profile, description and research source snapshots unchanged across two server restarts; strategy field values unchanged, excluding updated_at rewritten by existing test restoration",
+    "planningPreviewPersistedOnReload": true,
+    "historicalRecordsPreserved": true,
+    "disposableBrowserFixtureRowsRemoved": 1
+  },
+  "externalActions": {
+    "modelCalls": 0,
+    "paidGeneration": false,
+    "productionEpisode": false,
+    "youtubeWrites": false,
+    "oauthConnected": false,
+    "historicalDeletion": false,
+    "setupMode": true,
+    "generationStatus": 409
+  },
+  "researchLimitations": "Primary abstracts and indexed passages reviewed; full manuscript access blocked. Source-level factual review still required. Earlier Ink PDF was unavailable; supplied creator requirements applied.",
+  "learning": "Matching channel/editorial era/pillar set/narrative mode/visual-format family/surface cohorts; no measured audience improvement claimed.",
+  "sourceWorkflow": {
+    "repository": "https://github.com/bilalsatti12/youtube.git",
+    "branch": "dev/inside-the-pattern",
+    "sourceOnly": true,
+    "excludeRuntimeDatabaseMediaCredentialsLogs": true
+  }
+}

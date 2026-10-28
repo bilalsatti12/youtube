@@ -30,7 +30,9 @@ function composeFlowPrompt(flow = {}, label = 'Scene', scriptText = '') {
   }
 
   return [
-    `16:9 widescreen full-frame editorial psychology story illustration (${label}).`,
+    `16:9 widescreen full-frame original illustrated story (${label}).`,
+    flow.visualIdentity ? `Visual identity: ${flow.visualIdentity}.` : '',
+    flow.evidenceTier ? `Proposed evidence classification: ${flow.evidenceTier}; not a verified claim. ${flow.reconstructionNote || 'Do not invent discoveries, dates or ancient dialogue.'}` : '',
     flow.characterRef ? `Character reference: ${flow.characterRef}.` : 'Character reference: consistent protagonist, expressive ink-and-wash character design, consistent wardrobe across scenes.',
     flow.setting ? `Setting: ${flow.setting}.` : 'Setting: atmospheric interior environment with intentional lighting.',
     flow.action ? `Action: ${flow.action}.` : `Action: ${scriptText || label}.`,
@@ -42,16 +44,19 @@ function composeFlowPrompt(flow = {}, label = 'Scene', scriptText = '') {
 }
 
 function buildFlowMetadata(rawScene = {}, index = 0, totalScenes = 1, script = {}) {
-  const diagramIndex = totalScenes >= 5 ? Math.floor(totalScenes * 0.6) : -1;
   const inferredDiagram = !rawScene.visualType && (
-    index === diagramIndex ||
     /\b(diagram|framework|cycle|loop|matrix|chart|pattern map)\b/i.test(`${rawScene.label || ''} ${rawScene.scriptText || ''}`)
   );
   const visualType = rawScene.visualType === 'supporting_diagram' || inferredDiagram
     ? 'supporting_diagram'
     : 'story_scene';
 
+  const visualPolicy = script.visualPolicy || script.metadata?.strategy?.visualPolicy || script.metadata?.strategy?.creativeContext?.editorialMetadata?.visualPolicy;
+  const visualIdentity = rawScene.sceneApproved && rawScene.characterRef
+    ? String(rawScene.visualIdentity || 'Approved character reference remains authoritative; do not redesign it')
+    : visualPolicy?.format === 'original_stickman_animation' ? visualPolicy.direction : '';
   const defaultCharacter = script.characterRef
+    || (visualIdentity ? 'Original expressive stickman protagonist; consistent face, proportions, clothing and props across meaningful story actions. Preserve any approved character reference.' : '')
     || 'Protagonist (mid-30s, expressive eyes, clean minimalist ink-and-wash illustration style, charcoal jacket over warm ivory shirt — keep identical across story scenes)';
 
   const characterRef = rawScene.characterRef !== undefined && rawScene.characterRef !== ''
@@ -101,13 +106,17 @@ function buildFlowMetadata(rawScene = {}, index = 0, totalScenes = 1, script = {
   const flowPrompt = String(
     rawScene.flowPrompt
     || composeFlowPrompt(
-      { visualType, characterRef, setting, action, emotion, propsContinuity, cameraFraming },
+      { visualType, characterRef, setting, action, emotion, propsContinuity, cameraFraming, visualIdentity, evidenceTier: rawScene.evidenceTier, reconstructionNote: rawScene.reconstructionNote },
       rawScene.label || `Scene ${index + 1}`,
       rawScene.scriptText || ''
     )
   );
 
   return {
+    visualIdentity,
+    evidenceTier: rawScene.evidenceTier || null,
+    reconstructionNote: rawScene.reconstructionNote || null,
+    evidenceSourceUrls: rawScene.sourceUrls || [],
     visualType,
     characterRef,
     setting,
@@ -176,6 +185,9 @@ function scriptScenes(script = {}) {
         ? Number(section.duration)
         : (typeof section.duration === 'string' && parseFloat(section.duration) > 0 ? parseFloat(section.duration) : undefined),
       visualType: section.visualType,
+      evidenceTier: section.evidenceTier,
+      sourceUrls: section.sourceUrls,
+      reconstructionNote: section.reconstructionNote,
       characterRef: section.characterRef,
       setting: section.setting,
       action: section.action,

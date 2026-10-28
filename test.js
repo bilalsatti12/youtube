@@ -70,7 +70,8 @@ class SystemTest {
       { name: 'Growth Experiment Refresh Schedule', test: () => this.testGrowthExperimentRefreshSchedule() },
       { name: 'Inside the Pattern Rebuild (Flow Pre-Render, Story Beats, Clean Render & Backup)', test: () => this.testInsideThePatternRebuild() },
       { name: 'Inside the Pattern Channel Intelligence', test: () => require('./scripts/tests/channel-intelligence.test').testChannelIntelligence() },
-      { name: 'Inside the Pattern Real Channel Evidence and Creative Decisions', test: () => require('./scripts/tests/channel-evidence.test').testChannelEvidence() }
+      { name: 'Inside the Pattern Real Channel Evidence and Creative Decisions', test: () => require('./scripts/tests/channel-evidence.test').testChannelEvidence() },
+      { name: 'Mind Decode US Global Rebrand', test: () => require('./scripts/tests/global-rebrand.test').testGlobalRebrand() }
     ];
 
     let passed = 0;
@@ -523,7 +524,8 @@ class SystemTest {
         performance: { score: performanceScore, grade: 'B' }
       });
       const context = format => ({
-        strategy: { topic: `${format} topic`, contentType: format, requestedLengthKey: 'medium' },
+        // Compare formats only within an explicitly comparable pillar and visual family.
+        strategy: { topic: `${format} topic`, contentType: format, requestedLengthKey: 'medium', contentPillar: 'Automation', editorialMetadata: { strategyVersion: 'fixture_v1', visualPolicy: { format: 'illustrated_fixture' } } },
         script: { hook: 'A concise opening that immediately promises a useful and concrete result.' },
         thumbnail: { concept: { composition: 'centered' } }
       });
@@ -784,15 +786,15 @@ class SystemTest {
         performance: { score: 70, grade: 'B' }
       });
       const context = (format, pillar) => ({
-        strategy: { topic: `${format} topic`, contentType: format, requestedLengthKey: 'medium', contentPillar: pillar },
+        strategy: { topic: `${format} topic`, contentType: format, requestedLengthKey: 'medium', contentPillar: pillar, editorialMetadata: { strategyVersion: 'fixture_v1', visualPolicy: { format: 'illustrated_fixture' } } },
         script: { hook: 'A concise, outcome-aligned opening.' },
         thumbnail: { concept: { composition: 'centered' } },
         productionCost: { amount: 2, currency: 'USD', complete: true, providers: ['fixture-video'] }
       });
       await learning.capture(report('outcome-tutorial-1', 'tutorial', 12, 5), context('tutorial', 'Automation'), '7d');
       await learning.capture(report('outcome-tutorial-2', 'tutorial', 10, 5), context('tutorial', 'Automation'), '7d');
-      await learning.capture(report('outcome-list-1', 'list', 2, 5), context('list', 'Tool reviews'), '7d');
-      await learning.capture(report('outcome-list-2', 'list', 1, 5), context('list', 'Tool reviews'), '7d');
+      await learning.capture(report('outcome-list-1', 'list', 2, 5), context('list', 'Automation'), '7d');
+      await learning.capture(report('outcome-list-2', 'list', 1, 5), context('list', 'Automation'), '7d');
 
       const summary = await learning.getSummary();
       const recommendation = summary.recommendations.find(item => item.category === 'outcome_alignment');
