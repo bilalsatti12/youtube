@@ -7,12 +7,15 @@ class ChannelLearningEngine {
   async saveCreativeObservation(observation) {
     // Explicit creator input is reusable memory, never an official performance measurement.
     const result = await this.db.saveLearningRecommendation({ ...observation, category: 'creative_observation', confidence: 'low' });
+    if (observation.evidence?.generationId && observation.evidence?.observer !== 'creator') return result;
     return this.db.reviewLearningRecommendation(result.id, 'approved');
   }
 
-  async getCreativeMemory(channelId = 'default') {
-    const rows = await this.db.getAllRows("SELECT * FROM learning_recommendations WHERE category = 'creative_observation' AND status = 'approved' ORDER BY created_at, id");
-    return rows.map(row => this.db.parseLearningRecommendation(row)).filter(item => item.evidence.channelId === channelId);
+  async getCreativeMemory(channelId = 'default', { includePending = false } = {}) {
+    const rows = await this.db.getAllRows(`SELECT * FROM learning_recommendations WHERE category = 'creative_observation' AND status IN (${includePending ? "'approved','pending'" : "'approved'"}) ORDER BY created_at, id`);
+    const raw = await this.db.getSetting('competitor_learning_generation');
+    const generation = raw ? JSON.parse(raw) : null;
+    return rows.map(row => this.db.parseLearningRecommendation(row)).filter(item => item.evidence.channelId === channelId && (!generation || item.evidence.generationId === generation.id || item.evidence.firstParty === true));
   }
 
   constructor(db) {

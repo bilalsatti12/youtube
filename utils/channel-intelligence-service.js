@@ -5,6 +5,8 @@ const { CredentialManager } = require('./credential-manager');
 const { parseYouTubeFeed } = require('./youtube-metadata-validator');
 const { ScriptWriterAgent } = require('../agents/script-writer-agent');
 const { CONTENT_PILLARS, DEFAULT_EDITORIAL_METADATA, EVIDENCE_POLICY, inferContentPillars } = require('./channel-editorial-context');
+const { CompetitorResearch, APPROVED_COMPETITORS } = require('./competitor-research');
+const { buildOriginalStoryboard } = require('./original-storyboard');
 
 const CHANNEL = 'default';
 const CATEGORIES = ['direct_psychology', 'human_history_evolution', 'archaeology_science', 'adjacent_visual'];
@@ -173,6 +175,8 @@ STORY_SEEDS.push(
     terms: ['fundamental attribution error', 'situational context'], lessonKeys: ['attribution_context'] }
 );
 
+STORY_SEEDS.push(...require('./competitor-story-opportunities'));
+
 const SUBJECT_RULES = {
   spotlight: /spotlight effect|social anxiety|self consciousness/i,
   boundaries: /people.pleas|saying no|say no|say yes|boundar/i,
@@ -197,6 +201,7 @@ class ChannelIntelligenceService {
     this.strategy = new ContentStrategyAgent(db, {});
     this.pendingRecommendations = null;
     this.credentials = options.credentials || new CredentialManager();
+    this.research = new CompetitorResearch(db, url => this.fetchPublic(url));
   }
 
   async getChannelEvidence() {
@@ -258,7 +263,7 @@ class ChannelIntelligenceService {
     if (!applied) return { ...base, appliedLessons: [], before: base };
     const patch = applied.proposedChange.creativeDecision;
     return { ...base, openingAction: patch.openingAction, immediateConsequence: patch.immediateConsequence, hook: patch.hook, visualBeat: patch.visualBeat,
-      appliedLessons: [{ lessonId: applied.id, sourceUrl: applied.evidence.sourceUrl, inspectionMethod: applied.evidence.inspectionMethod || applied.evidence.basis, rationale: patch.rationale }], before: base };
+      appliedLessons: [{ lessonId: applied.id, sourceUrl: applied.evidence.sourceUrl, competitorChannelId: applied.evidence.competitorChannelId || null, generationId: applied.evidence.generationId || null, approvalStatus: applied.status, humanApproval: (applied.evidence.generationId ? applied.status === 'approved' : applied.evidence.creatorApproved) ? 'approved' : 'pending', inspectionMethod: applied.evidence.inspectionMethod || applied.evidence.basis, rationale: patch.rationale }], before: base };
   }
 
   async initialize() {
@@ -291,6 +296,15 @@ class ChannelIntelligenceService {
   }
   async addReference(input = {}) {
     const parsed = parseYouTubeReference(input.url);
+    const generation = await this.research.generation();
+    if (generation?.approvedOnly && !APPROVED_COMPETITORS.some(item => item.url.toLowerCase() === parsed.url.toLowerCase())) fail('The creator-approved active set is locked to four channels. Other discoveries can be inspected as untracked search results; they cannot be auto-added.', 409);
+    if (generation?.approvedOnly) {
+      const approved = (await this.listReferences()).find(ref => ref.canonical_url.toLowerCase() === parsed.url.toLowerCase());
+      if (approved) return approved;
+      fail('Approved source is not initialized; replace the set transactionally.', 409);
+    }
+    const existing = await this.db.getRow('SELECT * FROM channel_references WHERE channel_id=? AND canonical_url=?', [CHANNEL, parsed.url]);
+    if (existing) return this.parseReference(existing);
     if (!CATEGORIES.includes(input.category)) fail('Choose a supported psychology, history/evolution, archaeology/science or adjacent illustrated reference category.');
     const notes = text(input.notes || '', 4000, 'Notes');
     const id = `reference_${hash([CHANNEL, parsed.url]).slice(0, 24)}`;
@@ -301,6 +315,7 @@ class ChannelIntelligenceService {
   }
   async updateReference(id, input = {}) {
     const current = await this.getReference(id);
+    if (current.metadata.generationId && input.archived === true) fail('The active four-channel creator selection requires an explicit set replacement, not an accidental archive.', 409);
     if (input.category !== undefined && !CATEGORIES.includes(input.category)) fail('Invalid category');
     if (input.archived !== undefined && typeof input.archived !== 'boolean') fail('archived must be true or false');
     const notes = input.notes === undefined ? current.notes : text(input.notes, 4000, 'Notes');
@@ -363,6 +378,8 @@ class ChannelIntelligenceService {
           unavailable: ['Public statistics unavailable in this metadata adapter.', 'Category is the creator’s classification, not independent competitor verification.']
         };
       }
+      if (current.metadata.generationId && metadata.verifiedChannelId !== current.metadata.verifiedChannelId) fail('Approved channel identity changed; earlier evidence retained.', 409);
+      metadata = { ...current.metadata, ...metadata };
       metadata.sourceUrl = current.canonical_url;
       if (metadata.verifiedChannelId && metadata.verifiedChannelId === current.metadata.verifiedChannelId) {
         metadata.creatorConfirmation = current.metadata.creatorConfirmation;
@@ -406,6 +423,7 @@ class ChannelIntelligenceService {
     const topic = text(input.topic, 200, 'Relevant topic');
     const creativeDecision = this.validateCreativeDecision(input.creativeDecision);
     const profile = await this.db.getChannelProfile();
+    const generation = await this.research.generation();
     const targetSeed = STORY_SEEDS.find(seed => seed.key === creativeDecision?.targetTheme);
     const observer = input.observer === 'assistant' ? 'assistant' : 'creator';
     if (!finding || !application || !uncertainty || !topic) fail('Finding, original application, topic and uncertainty are required.');
@@ -423,6 +441,7 @@ class ChannelIntelligenceService {
         retrievedAt: reference.metadata.retrievedAt || null, observedAt: now(), basis, topic, uncertainty,
         publishedAt: reference.metadata.publishedAt || null,
         profileRevision: profile.revision, strategyVersion: profile.editorialMetadata?.strategyVersion || 'legacy',
+        generationId: generation?.id || null,
         contentPillars: targetSeed?.pillars || inferContentPillars(topic),
         kind: observer === 'assistant' ? 'assistant_metadata_observation' : 'creator_creative_observation',
         observer, creatorApproved: observer === 'creator', measuredAudienceResult: false,
@@ -441,11 +460,12 @@ class ChannelIntelligenceService {
     try { return await this.pendingRecommendations; } finally { this.pendingRecommendations = null; }
   }
   async buildRecommendations() {
+    const generation = await this.research.generation();
     const profile = await this.db.getChannelProfile();
-    const [allMemory, channel, references] = await Promise.all([this.learning.getCreativeMemory(CHANNEL), this.getChannelEvidence(), this.listReferences()]);
+    const [allMemory, channel, references] = await Promise.all([this.learning.getCreativeMemory(CHANNEL, { includePending: true }), this.getChannelEvidence(), this.listReferences()]);
     const memory = allMemory.filter(item => {
       const reference = references.find(source => source.id === item.evidence.referenceId);
-      return reference && !reference.archived && reference.canonical_url === item.evidence.sourceUrl;
+      return reference && !reference.archived && (reference.canonical_url === item.evidence.sourceUrl || reference.metadata.catalog?.some(video => video.url === item.evidence.sourceUrl));
     });
     const feedbackRaw = await this.db.getSetting('channel_editorial_feedback');
     const feedback = feedbackRaw ? JSON.parse(feedbackRaw) : [];
@@ -466,6 +486,7 @@ class ChannelIntelligenceService {
     const exclusions = [];
     const eligible = [];
     for (const seed of STORY_SEEDS) {
+      if (generation ? seed.competitorEra !== 'four_channel_v1' : seed.competitorEra) continue;
       const pillars = seed.pillars || ['psychology_behavior'];
       if (!pillars.some(id => activePillars.includes(id))) continue;
       if ((profile.bannedTopics || []).some(term => term.trim() && `${seed.title} ${seed.topic} ${seed.premise}`.toLowerCase().includes(term.toLowerCase().trim()))) continue;
@@ -511,12 +532,12 @@ class ChannelIntelligenceService {
         observedAt: item.evidence.observedAt, basis: item.evidence.basis, publishedAt: item.evidence.publishedAt || null,
         finding: item.title, application: item.rationale, uncertainty: item.evidence.uncertainty, inspectionMethod: item.evidence.inspectionMethod
       })), ...research.map(source => ({ ...source, sourceType: 'scholarly_research', role: 'Supports a bounded factual or interpretive claim; not audience demand or proof of a dramatized scene.' })), ...published.map(item => ({ sourceType: 'first_party_published_subject', title: item.title, url: item.url, retrievedAt: item.retrievedAt, publishedAt: item.publishedAt, basis: 'METADATA_INSPECTED', role: 'Avoid repeating an already published mechanism; not evidence of audience demand.' }))];
-      const fingerprint = hash([CHANNEL, seed, profile.revision, lessons.map(item => item.fingerprint), research, selectionContext]);
+      const fingerprint = hash([CHANNEL, generation?.id || null, seed, profile.revision, lessons.map(item => [item.fingerprint, item.status, item.evidence, item.proposedChange]), research, selectionContext]);
       const recommendationKey = `editorial_${seed.key}_${fingerprint}`;
       const id = `idea_${fingerprint.slice(0, 24)}`;
       const candidate = {
         ...seed, hook: storyDecision.hook, scenes: [storyDecision.visualBeat, ...seed.scenes.slice(1)], storyDecision,
-        channelId: CHANNEL, profileRevision: profile.revision, evidence,
+        channelId: CHANNEL, profileRevision: profile.revision, evidence, generationId: generation?.id || null,
         fit: `${profile.channel_name}: ${pillars.map(id => CONTENT_PILLARS.find(pillar => pillar.id === id)?.label).join(' + ')} through ${editorial.visualPolicy?.format === 'original_stickman_animation' ? 'original stickman storytelling' : 'original illustrated storytelling'}. The question, situation and payoff follow the creator brief.`,
         pillars, narrativeMode: seed.narrativeMode || 'fictional_everyday', reconstruction: seed.reconstruction || null,
         visualPolicy: editorial.visualPolicy || null, evidencePolicy: editorial.evidencePolicy || EVIDENCE_POLICY,
@@ -534,6 +555,9 @@ class ChannelIntelligenceService {
         selectionContext, exclusions, strongestProvisional: candidates.length === 0,
         editorialDirection: profile.editorial_direction, creativePreferences: profile.creative_preferences, language: profile.language
       };
+      candidate.creativeInsights = lessons.map(lesson => ({ lessonId: lesson.id, sourceUrl: lesson.evidence.sourceUrl, observation: lesson.title, hypothesis: lesson.evidence.hypothesis, approvalStatus: lesson.status, generationId: lesson.evidence.generationId }));
+      candidate.storyboardPlan = buildOriginalStoryboard(candidate, lessons);
+      if ((await this.research.generation())?.id !== generation?.id) fail('Competitor generation changed; discard stale planning and refresh.', 409);
       await this.db.executeQuery(`INSERT OR IGNORE INTO content_ideas
         (id, topic, angle, style, status, rationale, planning_context, recommendation_key) VALUES (?, ?, ?, ?, 'recommended', ?, ?, ?)`,
       [id, seed.title, seed.topic, candidate.narrativeMode === 'fictional_everyday' ? 'story' : 'explainer', candidate.fit, JSON.stringify(candidate), recommendationKey]);
@@ -578,6 +602,8 @@ class ChannelIntelligenceService {
     return {
       channelId: CHANNEL, profileRevision: profile.revision, language: profile.language,
       editorialMetadata: profile.editorialMetadata || {},
+      competitorGeneration: await this.research.generation(),
+      originalVisualBible: JSON.parse(await this.db.getSetting('original_visual_bible') || 'null'),
       editorialDirection: profile.editorial_direction, creativePreferences: profile.creative_preferences,
       creatorReviewedCandidate: selected,
       storyDecision: requiresReReview ? null : selected?.storyDecision || null,
@@ -592,6 +618,7 @@ class ChannelIntelligenceService {
     const candidate = await this.reviewRecommendation(id);
     const creativeContext = { profileRevision: candidate.profileRevision, language: candidate.language, creatorReviewedCandidate: candidate,
       editorialMetadata: (await this.db.getChannelProfile()).editorialMetadata || {},
+      competitorGeneration: await this.research.generation(), originalVisualBible: JSON.parse(await this.db.getSetting('original_visual_bible') || 'null'),
       storyDecision: candidate.storyDecision, sourceTrace: candidate.storyDecision.appliedLessons, previewOnly: true, requiresReReview: false };
     const request = ScriptWriterAgent.prepareScriptRequest({ topic: candidate.title, contentType: 'Story', creativeContext }, { preview: true });
     const preview = { at: now(), method: 'deterministic_real_script_request_consumer', modelUsed: false, creatorApproval: false,
@@ -606,10 +633,11 @@ class ChannelIntelligenceService {
 
   async summary() {
     const [references, memory, recommendations, profile, channel] = await Promise.all([
-      this.listReferences(), this.learning.getCreativeMemory(CHANNEL), this.recommendations(), this.db.getChannelProfile(), this.getChannelEvidence()
+      this.listReferences(), this.learning.getCreativeMemory(CHANNEL, { includePending: true }), this.recommendations(), this.db.getChannelProfile(), this.getChannelEvidence()
     ]);
     const active = references.filter(item => !item.archived);
     return { profile, references, memory, recommendations, channel, taxonomy: CONTENT_PILLARS,
+      competitorGeneration: await this.research.generation(), visualBible: JSON.parse(await this.db.getSetting('original_visual_bible') || 'null'),
       storyThemes: STORY_SEEDS.map(seed => ({ key: seed.key, title: seed.title })),
       coverage: {
         tracked: active.length, archived: references.length - active.length,

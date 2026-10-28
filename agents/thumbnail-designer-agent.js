@@ -101,11 +101,13 @@ class ThumbnailDesignerAgent {
 
     const baseConcept = concepts[script.metadata?.strategy?.contentType?.toLowerCase()] || concepts.explainer;
     const visualPolicy = script.visualPolicy || script.metadata?.strategy?.visualPolicy || script.metadata?.strategy?.creativeContext?.editorialMetadata?.visualPolicy;
+    const plannedThumbnail = script.metadata?.strategy?.creativeContext?.creatorReviewedCandidate?.storyboardPlan?.thumbnail;
     if (visualPolicy?.format === 'original_stickman_animation') return {
       title: this.formatThumbnailTitle(script.title), style: 'original_stickman_storytelling',
       primaryText: '', secondaryText: '', elements: ['original expressive stickman action', 'one meaningful prop', 'rich justified environment'],
       colors: { primary: 'dark blue', secondary: 'gold', accent: 'white' }, emotion: 'curious',
-      composition: 'One original story action and purposeful close-up; no copied composition or unverified historical detail.',
+      composition: plannedThumbnail?.focalPoint || 'One original story action and purposeful close-up; no copied composition or unverified historical detail.',
+      originalStoryboardThumbnail: plannedThumbnail || null,
       effects: [], visualPolicy
     };
     

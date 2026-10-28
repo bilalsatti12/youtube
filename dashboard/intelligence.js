@@ -1,13 +1,15 @@
-/* global $, ui, escapeHTML, api, showToast, refreshDashboard */
+/* global $, ui, escapeHTML, api, showToast, refreshDashboard, renderCompetitorResearch, openApprovedResearchReference, renderStoryboardPreview */
 /* exported renderIntelligence */
 const intelligenceLabels = {
   METADATA_INSPECTED: 'Metadata inspected', THUMBNAIL_INSPECTED: 'Thumbnail inspected',
   FULL_VIDEO_REVIEWED: 'Full video reviewed', CREATIVE_LESSON_SAVED: 'Creative lesson saved',
+  THUMBNAIL_VISUALLY_INSPECTED: 'Thumbnail visually inspected', VIDEO_VISUALLY_REVIEWED: 'Video sample visually reviewed', AUDIO_NARRATION_REVIEWED: 'Audio narration reviewed', SCRIPT_STRUCTURE_REVIEWED: 'Caption structure sample reviewed', CREATIVE_LESSON_VERIFIED: 'Observation verified against inspected material',
   direct_psychology: 'Direct psychology', human_history_evolution: 'Human history & evolution', archaeology_science: 'Archaeology / science explainer', adjacent_visual: 'Adjacent illustrated storytelling', CREATOR_NOTE: 'Creator note only'
 };
 const referenceCategoryOptions = selected => ['direct_psychology', 'human_history_evolution', 'archaeology_science', 'adjacent_visual'].map(value => `<option value="${value}" ${value === selected ? 'selected' : ''}>${intelligenceLabels[value]}</option>`).join('');
 const intelDate = value => {
   if (!value) return 'Not retrieved';
+  if (/^\d{4}$/.test(value)) return value;
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return 'Invalid source date';
@@ -87,6 +89,7 @@ window.renderIntelligence = function renderIntelligence(data) {
     <article class="memory-entry"><span class="provisional-label">${item.evidence.observer === 'assistant' ? 'Assistant metadata observation · creator approval pending' : 'Creator observation'} · ${intelText(intelligenceLabels[item.evidence.basis])}</span><h3>${intelText(item.title)}</h3>
     <p><b>Original application:</b> ${intelText(item.rationale)}</p><p><b>Topic:</b> ${intelText(item.evidence.topic)}</p>${item.evidence.strategyVersion ? `<p class="freshness">Editorial era: ${intelText(item.evidence.strategyVersion)} · profile revision ${Number(item.evidence.profileRevision)} · ${(item.evidence.contentPillars || []).map(intelText).join(' + ')}</p>` : ''}
     <p><b>Uncertainty:</b> ${intelText(item.evidence.uncertainty)}</p><p class="freshness"><a href="${escapeHTML(item.evidence.sourceUrl)}" target="_blank" rel="noopener noreferrer">${intelText(item.evidence.sourceTitle)}</a> · reference revision ${Number(item.evidence.referenceRevision)} · observed ${intelDate(item.evidence.observedAt)}</p></article>`).join('') : '<div class="empty">No creative lessons yet. Add a reference, inspect it honestly, then save a specific observation and an original application.</div>';
+  renderCompetitorResearch(data);
 };
 
 function renderReferences(references = ui.state?.intelligence?.references || []) {
@@ -120,6 +123,7 @@ async function openReference(id) {
   const item = result.result.references.find(reference => reference.id === id);
   if (!item) throw new Error('Reference not found. Refresh to reload.');
   const metadata = item.metadata;
+  if (metadata.generationId) return openApprovedResearchReference(item);
   $('#reference-detail').innerHTML = `<div class="dialog-heading"><div><p class="eyebrow">${intelText(item.kind)} REFERENCE · REVISION ${item.revision}</p><h2>${intelText(metadata.title || item.external_id)}</h2></div><button class="close-button" data-close aria-label="Close">×</button></div>
     <a href="${escapeHTML(item.canonical_url)}" target="_blank" rel="noopener noreferrer">Open original YouTube ${item.kind} ↗</a>
     <p class="freshness">Saved ${intelDate(item.created_at)} · last updated ${intelDate(item.updated_at)} · metadata retrieved ${intelDate(metadata.retrievedAt)}</p>
@@ -176,6 +180,7 @@ async function openPlanningPreview(id) {
   const boundaries = document.createElement('section');
   boundaries.innerHTML = `<h3>Narrative mode & evidence classes</h3><p>${intelText(preview.scriptRequest.narrativeMode)} · ${(preview.scriptRequest.contentPillars || []).map(intelText).join(' + ')}</p>${Object.entries(preview.scriptRequest.evidenceClasses || {}).map(([tier, entries]) => `<h4>${intelText(tier.replaceAll('_',' '))}</h4><ul>${entries.map(entry => `<li>${intelText(entry)}</li>`).join('')}</ul>`).join('')}<h3>Scholarly sources supplied to planning</h3><ul class="evidence-list">${evidenceHTML(preview.scriptRequest.researchSources || [])}</ul><p class="callout">The main-story illustration target concerns screen time and remains flexible. This is not an image quota. Approved character references remain authoritative.</p>`;
   $('#content-detail').appendChild(boundaries);
+  renderStoryboardPreview(preview);
   if (!$('#content-dialog').open) $('#content-dialog').showModal();
 }
 
