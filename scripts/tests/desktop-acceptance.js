@@ -14,6 +14,7 @@ async function desktopAcceptance() {
   const output = path.resolve(__dirname, '../../temp/milestone1-acceptance');
   await fs.mkdir(output, { recursive: true });
   const db = new Database(); await db.initialize();
+  const previousFeedback = await db.getSetting('channel_editorial_feedback');
   const references = [], lessons = [], restoredIdeas = new Map(), errors = [], checks = [];
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] });
@@ -163,6 +164,8 @@ async function desktopAcceptance() {
     await closeDialog('#content-dialog');
     assert.deepEqual(errors, []);
   } finally {
+    if (previousFeedback) await db.setSetting('channel_editorial_feedback', previousFeedback);
+    else await db.executeQuery("DELETE FROM settings WHERE key = 'channel_editorial_feedback'");
     for (const id of lessons) {
       await db.executeQuery('DELETE FROM content_ideas WHERE recommendation_key IS NOT NULL AND planning_context LIKE ?', [`%${id}%`]);
       await db.executeQuery('DELETE FROM learning_recommendations WHERE id = ?', [id]);

@@ -69,7 +69,8 @@ class SystemTest {
       { name: 'Engagement Sync Schedule', test: () => this.testEngagementSyncSchedule() },
       { name: 'Growth Experiment Refresh Schedule', test: () => this.testGrowthExperimentRefreshSchedule() },
       { name: 'Inside the Pattern Rebuild (Flow Pre-Render, Story Beats, Clean Render & Backup)', test: () => this.testInsideThePatternRebuild() },
-      { name: 'Inside the Pattern Channel Intelligence', test: () => require('./scripts/tests/channel-intelligence.test').testChannelIntelligence() }
+      { name: 'Inside the Pattern Channel Intelligence', test: () => require('./scripts/tests/channel-intelligence.test').testChannelIntelligence() },
+      { name: 'Inside the Pattern Real Channel Evidence and Creative Decisions', test: () => require('./scripts/tests/channel-evidence.test').testChannelEvidence() }
     ];
 
     let passed = 0;
