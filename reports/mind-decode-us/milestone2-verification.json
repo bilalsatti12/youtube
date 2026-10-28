@@ -1,0 +1,59 @@
+{
+  "verifiedAt": "2026-10-28T17:00:36.767Z",
+  "researchCoverage": {
+    "thumbnails": 14,
+    "sampledVideos": 14,
+    "captionExcerptSamples": 11,
+    "fullWatches": 0,
+    "audioListens": 0
+  },
+  "activeApprovedCompetitors": 4,
+  "homeCards": 3,
+  "pendingHypotheses": 5,
+  "protectedHistory": {
+    "production": {
+      "unchanged": true,
+      "sha256": "0a9796e97b2a235940c083f8f3fc7fb38b97651f4517111537a635cd38a89482"
+    },
+    "references": {
+      "unchanged": true,
+      "sha256": "6939b5ec96cf8f5b01fb02c74452f68179fb4d793e4dab1baae781912d45d9e0"
+    },
+    "memory": {
+      "unchanged": true,
+      "sha256": "ef2ffd627331fb9732863add8e3c4ca11fa85ef8694ecc9ae2099ac952fc51cc"
+    },
+    "profiles": {
+      "unchanged": true,
+      "sha256": "f00027f6b22792f48b86c58c05083694153f5174bf28e8994d289832ef51ac25"
+    },
+    "published": {
+      "unchanged": true,
+      "sha256": "49ea95c508e7ae622a74824ff9ceee4fdb784ec67c7f2ce1654660d030fbb949"
+    }
+  },
+  "proof": {
+    "status": "awaiting_artwork",
+    "plannedSeconds": 54,
+    "scenes": 7,
+    "approvedImages": 0,
+    "masterStatus": "proposed",
+    "thumbnails": 3,
+    "thumbnailAssets": 0,
+    "canonicalMP4": false,
+    "approvedCompetitorObservationsAttached": 0
+  },
+  "validation": {
+    "focusedVisualChecks": 20,
+    "systemSuites": 55,
+    "systemFailures": 0,
+    "desktopChecks": 14,
+    "browserErrors": 0,
+    "lintErrors": 0,
+    "lintWarnings": 0
+  },
+  "sourceOnly": true,
+  "paidCalls": 0,
+  "oauthChanges": 0,
+  "publishingActions": 0
+}

@@ -1,4 +1,4 @@
-/* global renderIntelligence */
+/* global renderIntelligence, renderVisualStudio, renderVisualProofExtras, renderProofSceneQC, checkedVisual */
 const ui = {
   state: null,
   currentView: 'overview',
@@ -846,6 +846,7 @@ function switchView(view) {
   const titles = {
     overview: [(ui.state?.profile?.channel_name || 'Mind Decode US').toUpperCase(), 'Find the next story.'],
     references: ['CHANNEL INTELLIGENCE', 'Learn from the pattern.'],
+    visuals: ['VISUAL PRODUCTION', 'Make the story visible.'],
     operator: ['AUTONOMOUS OPERATOR', 'Give YouTube Automation Agent the strategy.'],
     pipeline: ['CONTENT OPERATIONS', 'From idea to published.'],
     calendar: ['EDITORIAL PLANNING', 'Plan before you generate.'],
@@ -859,6 +860,7 @@ function switchView(view) {
   location.hash = view;
   // Loaded on demand rather than in the 8-second dashboard poll to spare API quota.
   if (view === 'analytics') loadChannelSnapshot();
+  if (view === 'visuals') renderVisualStudio();
 }
 
 function selectOptions(options, selected) {
@@ -960,7 +962,7 @@ function renderSceneEditor(item, canReview = true) {
   const storyRatio = screenTime > 0 ? Math.round(storyScreenTime / screenTime * 100) : 0;
   const missingAssetsCount = scenes.filter(scene => scene.status === 'missing_asset' || !scene.assetPath).length;
   const approvedCount = scenes.filter(scene => Boolean(scene.sceneApproved || scene.flowMetadata?.sceneApproved)).length;
-  return `<section class="scene-repair-panel">
+  return `${renderVisualProofExtras(item)}<section class="scene-repair-panel">
     <div class="panel-heading scene-heading">
       <div><p class="eyebrow">MANUAL GOOGLE FLOW PRE-RENDER STUDIO · SCENE REPAIR</p><h3>Story-beat visual direction &amp; manual artwork import</h3><p>Copy each scene's original Google Flow prompt, generate and upload full-frame 16:9 artwork per beat, approve each scene, and assemble the clean final video locally.</p></div>
       ${canReview ? `<button type="button" class="button primary small" data-rebuild-scenes="${escapeHTML(item.id)}">${missingAssetsCount ? 'Blocked: Upload Missing Artwork' : 'Assemble / Rebuild Final Video'}</button>` : ''}
@@ -1011,7 +1013,7 @@ function renderSceneEditor(item, canReview = true) {
           <label><span>Spoken narration for this beat</span><textarea data-scene-field="scriptText" rows="3" maxlength="10000" ${disabled ? 'disabled' : ''}>${escapeHTML(scene.scriptText)}</textarea></label>
           <div class="flow-prompt-box">
             <div class="provenance-toolbar"><strong>Copyable Google Flow Prompt (Original 16:9 Artwork)</strong><button type="button" class="button secondary small" data-copy-flow-prompt>Copy Flow Prompt</button></div>
-            <textarea data-scene-field="flowPrompt" rows="3" maxlength="2000" ${disabled ? 'disabled' : ''}>${escapeHTML(flowPrompt)}</textarea>
+            <textarea data-scene-field="flowPrompt" rows="3" maxlength="${item.assets?.visualProof ? 6000 : 2000}" ${disabled ? 'disabled' : ''}>${escapeHTML(flowPrompt)}</textarea>
           </div>
           <div class="form-grid two flow-metadata-grid">
             <label><span>Character reference requirements</span><input data-scene-field="characterRef" maxlength="1000" value="${escapeHTML(characterRef)}" ${disabled ? 'disabled' : ''}></label>
@@ -1023,6 +1025,7 @@ function renderSceneEditor(item, canReview = true) {
           </div>
           <input type="hidden" data-scene-field="prompt" value="${escapeHTML(scene.prompt)}">
           ${verifiedSources.length ? `<fieldset class="source-checklist scene-sources" ${disabled ? 'disabled' : ''}><legend>Verified evidence linked to this narration</legend>${verifiedSources.map(source => `<label><input type="checkbox" data-scene-source value="${escapeHTML(source.id)}" ${sourceIds.has(source.id) ? 'checked' : ''}> ${escapeHTML(source.title)}</label>`).join('')}</fieldset>` : ''}
+          ${renderProofSceneQC(item, scene)}
           <div class="scene-options">
             <label class="toggle"><input type="checkbox" data-scene-field="sceneApproved" ${sceneApproved ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span></span> Original Flow artwork selected &amp; approved</label>
             <label class="toggle"><input type="checkbox" data-scene-factual checked ${disabled ? 'disabled' : ''}><span></span> Narration changes may contain factual claims</label>
@@ -1183,6 +1186,9 @@ function sceneFormData(card) {
     cameraFraming: card.querySelector('[data-scene-field="cameraFraming"]')?.value || '',
     flowPrompt: flowPrompt || '',
     sceneApproved: card.querySelector('[data-scene-field="sceneApproved"]')?.checked || false,
+    visualChecks: checkedVisual(card, 'visual-check'),
+    visualConfirmed: card.querySelector('[data-visual-confirmed]')?.checked || false,
+    continuityNote: card.querySelector('[data-continuity-note]')?.value || '',
     provenanceSourceIds: Array.from(card.querySelectorAll('[data-scene-source]:checked')).map(input => input.value),
     factualChange: card.querySelector('[data-scene-factual]')?.checked !== false
   };
@@ -1889,6 +1895,6 @@ $('#api-key-button').addEventListener('click', () => {
 $('#profile-form').addEventListener('input', event => { event.currentTarget.dataset.dirty = 'true'; });
 
 const initialView = location.hash.slice(1);
-if (['overview', 'references', 'operator', 'pipeline', 'calendar', 'analytics', 'engagement', 'readiness', 'settings'].includes(initialView)) switchView(initialView);
+if (['overview', 'references', 'visuals', 'operator', 'pipeline', 'calendar', 'analytics', 'engagement', 'readiness', 'settings'].includes(initialView)) switchView(initialView);
 refreshDashboard();
 setInterval(() => refreshDashboard(true), 8000);

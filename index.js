@@ -405,7 +405,8 @@ class YouTubeAutomationAgent {
       }
       // Keep local editing, manual artwork imports and FFmpeg rebuilds available in Setup Mode.
       const providerOperation = /^\/generate$|^\/publish\/|\/generate$|\/publish-now$|\/approve$|\/retry$|\/regenerate$|\/narration$|\/readiness\/run$|\/retention\/.*\/refresh$|\/engagement\/.*\/(sync|draft-replies)$|\/experiments(?:\/|$)|\/operator\/(start|runs\/.*\/resume)$|\/jobs\/.*\/resume$|\/automation\/resume$/;
-      if (this.setupRequired && req.method !== 'GET' && providerOperation.test(req.path)) {
+      const localCreativeReview = /^\/api\/learning\/recommendations\/[^/]+\/(approve|reject)$/.test(req.path);
+      if (this.setupRequired && req.method !== 'GET' && providerOperation.test(req.path) && !localCreativeReview) {
         return res.status(409).json({ error: 'Setup Mode: provider operations, production, scheduling and publication are disabled.' });
       }
       return next();
@@ -520,6 +521,7 @@ class YouTubeAutomationAgent {
 
   setupOperatorAPI() {
     const protect = this.requireAPIKey();
+    if (this.scenes) require('./utils/visual-production-api').registerVisualProductionAPI(this, protect);
     const intelligenceRoute = handler => async (req, res) => {
       try { return res.json({ success: true, result: await handler(await this.getChannelIntelligence(), req) }); }
       catch (error) { return res.status(error.status || 500).json({ error: error.message }); }
@@ -656,6 +658,7 @@ class YouTubeAutomationAgent {
         await this.scenes.ensureManifest(bundle);
         bundle = await this.db.getProductionBundle(req.params.productionId);
       }
+      if (bundle.assets?.visualProof) bundle = await this.scenes.proofService().detail(bundle.id);
       return res.json(this.decorateContentBundle(bundle));
     });
 

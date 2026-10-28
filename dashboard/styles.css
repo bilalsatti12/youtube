@@ -971,3 +971,14 @@ body.scrolled .topbar { border-color: rgba(151, 167, 195, .32); }
 .comment-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 8px; margin-bottom: 12px; }
 .comment-original { opacity: 0.8; font-size: 0.9rem; white-space: pre-wrap; margin: 0; }
 .comment-card textarea { width: 100%; min-height: 72px; resize: vertical; }
+/* Original visual-production references and actual output previews. */
+.master-reference-grid,.thumbnail-proof-grid,.decoded-proof-frames{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:16px 0}
+.master-reference-grid details{padding:14px;border:1px solid var(--border);border-radius:12px;min-width:0}
+.master-reference-grid textarea,.thumbnail-proof-grid textarea{width:100%;box-sizing:border-box;margin:12px 0}
+.master-preview{display:block;max-width:100%;max-height:280px;object-fit:contain;margin:12px auto}
+.thumbnail-160{display:block;width:160px!important;height:90px!important;object-fit:contain;margin:16px 0;max-width:none!important}
+.decoded-proof-frames img{width:100%;height:auto}.decoded-proof-frames figure{margin:0}
+.visual-proof-extras details{margin:16px 0}.visual-proof-extras p,.proof-scene-qc p{line-height:1.6}
+.proof-scene-qc{padding:16px;border:1px solid var(--border);border-radius:12px;margin:16px 0}
+#visual-production-workspace label:has(>input[type="checkbox"]),.visual-proof-extras label:has(>input[type="checkbox"]),.proof-scene-qc label:has(>input[type="checkbox"]){display:flex;align-items:flex-start;gap:10px;margin:10px 0}
+#visual-production-workspace input[type="checkbox"],.visual-proof-extras input[type="checkbox"],.proof-scene-qc input[type="checkbox"]{width:auto;flex:0 0 auto}
