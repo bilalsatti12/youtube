@@ -6,13 +6,23 @@
   const section=document.createElement("section");section.className="card studio-integration";section.setAttribute("aria-labelledby","studioBridgeHeading");
   section.innerHTML=`<div class="eyebrow">MIND DECODE US STUDIO · LOCAL ADAPTER</div><h2 id="studioBridgeHeading">One original image. Your approval.</h2><p class="hint">Pair only with your local Studio. Receiving a job does not use provider credits; the explicit generation button below can consume Flow credits. Existing Manual Flow remains available.</p><div class="row"><label>Studio pairing code<input id="studioPairCode" type="password" autocomplete="off" maxlength="80" placeholder="Code from Studio"></label><button id="studioPair" class="secondary" type="button">Pair local Studio</button></div><div class="row wrap spaced"><button id="studioRefresh" class="secondary" type="button">Receive / refresh job</button><button id="studioDisconnect" class="text-button" type="button">Disconnect Studio</button></div><p id="studioBridgeStatus" class="hint" role="status">Studio disconnected. Pairing does not start a generation.</p><div id="studioSceneDetails" hidden><p id="studioSceneIdentity"></p><details><summary>Exact original prompt and reference requirements</summary><textarea id="studioScenePrompt" readonly rows="5"></textarea><ul id="studioReferenceList"></ul><p id="studioFields" class="hint"></p></details><p id="studioSettingsReview" class="hint"></p><label class="checkbox"><input id="studioGenerationConsent" type="checkbox"><span id="studioConsentText">I authorize this one received image generation and its possible Flow credit use.</span></label><button id="studioGenerateOnce" class="primary" type="button" disabled>Generate authorized scene once</button><p class="hint">Uses FlowPilot's existing standard-image queue and exact hash-bound reference uploads. No bulk run or automatic generation retry. Resolve any existing queue job first.</p><div id="studioFileStep" hidden><label class="secondary file-label">Select this job’s downloaded image and import to Studio<input id="studioImportFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></label><p id="studioReceipt" class="hint"></p></div><p id="studioApprovalState" class="hint">A completed generation is never approved artwork. Preview and approve or reject it in Studio.</p></div>`;
   const connection=document.querySelector("section.connection");if(connection)connection.after(section);else document.querySelector("main").prepend(section);
-  const $=id=>document.getElementById(id);let current=null,polling=false,stopped=false,lastJob=null;
+  const $=id=>document.getElementById(id);let current=null,polling=false,stopped=false,lastJob=null,lastReview=null,busy=false;
+  const renewal=document.createElement("div");renewal.id="studioRenewReview";renewal.hidden=true;
+  renewal.innerHTML=`<details><summary>Review and renew this unused front job</summary><p class="hint">Check the exact prompt and preserved r1 reference above, then inspect the same Flow project: Image, 16:9, one output. Enter the model and expected credits currently displayed there. Unknown credits cannot be entered as zero. Renewal keeps this same job and does not start generation.</p><label>Current Flow image model<input id="studioRenewModel" type="text" maxlength="120" autocomplete="off" placeholder="Exact model displayed in Flow"></label><label>Current displayed expected credits<input id="studioRenewCredits" type="number" min="0" step="any" autocomplete="off" placeholder="Enter only a known displayed estimate"></label><label class="checkbox"><input id="studioRenewConsent" type="checkbox"><span>I have reviewed this front prompt, the preserved reference and its rights, and the current Flow settings. I authorize renewal for this same unused job and one front generation with these displayed credits.</span></label><button id="studioRenewAuthorization" class="secondary" type="button" disabled>Renew this job's authorization only</button><p class="hint">Generation stays separate. Any earlier submission or queue entry blocks renewal; no job is reset or retried.</p></details>`;
+  $("studioSettingsReview").after(renewal);
   const demo=!globalThis.chrome?.runtime?.id;
+  function enableActions(){
+    $("studioGenerateOnce").disabled=busy||!current?.canGenerate||!$("studioGenerationConsent").checked;
+    const model=$("studioRenewModel").value.trim(),credits=$("studioRenewCredits").value.trim();
+    $("studioRenewAuthorization").disabled=busy||!current?.canRenew||!$("studioRenewConsent").checked||!model||credits===""||!Number.isFinite(Number(credits))||Number(credits)<0;
+  }
   function render(value){
     current=value;
     $("studioBridgeStatus").textContent=value.connected?`Studio connected · ${String(value.status||"idle").replaceAll("_"," ")}${value.lastError?" · "+value.lastError:""}`:"Studio disconnected. Pairing does not start a generation.";
     $("studioSceneDetails").hidden=!value.scene;$("studioDisconnect").disabled=!value.connected;
-    if(value.studioJobId!==lastJob){$("studioGenerationConsent").checked=false;lastJob=value.studioJobId;}
+    const reviewKey=`${value.studioJobId}:${value.authorizationHash||""}:${value.scene?.settingsReview?.reviewedAt||""}`;
+    if(value.studioJobId!==lastJob||reviewKey!==lastReview){$("studioGenerationConsent").checked=false;$("studioRenewConsent").checked=false;$("studioRenewModel").value="";$("studioRenewCredits").value="";lastJob=value.studioJobId;lastReview=reviewKey;}
+    $("studioRenewReview").hidden=!value.canRenew;
     if(value.scene){
       const character=value.scene.kind==="character_reference";
       $("studioSceneIdentity").textContent=`${character?"Character Master front":"Current scene"}: ${value.scene.label} · revision ${value.scene.revision}`;$("studioScenePrompt").value=value.scene.prompt;
@@ -27,11 +37,11 @@
       $("studioReceipt").textContent=value.receipt?`Select exactly ${value.receipt.filename}${value.receipt.size?" ("+value.receipt.size+" bytes)":""}. Studio will decode the file and keep it pending creator review.`:"Use this job's existing FlowPilot queue Download action first. A generated status without a verified downloaded file is not importable.";
       $("studioApprovalState").textContent=value.status==="imported_pending_review"?`Image imported into the ${character?"target Character Master front":"existing Studio scene"}. Creator visual approval is still required.`:"A completed generation is never approved artwork. Preview and approve or reject it in Studio.";
     }
-    $("studioGenerateOnce").disabled=!value.canGenerate||!$("studioGenerationConsent").checked;
+    enableActions();
   }
   async function invoke(type,data={}){if(demo)throw Error("Install or reload the adapted FlowPilot extension to pair with Studio.");return panel.api(type,data);}
   async function refresh(){if(polling||stopped||demo)return;polling=true;try{render(await invoke("STUDIO_POLL"));}catch(error){$("studioBridgeStatus").textContent=error.message;$("studioGenerateOnce").disabled=true;}finally{polling=false;}}
-  function action(id,handler){$(id).addEventListener("click",async()=>{const button=$(id);button.disabled=true;try{await handler();}catch(error){panel.notice(error.message,true);}finally{button.disabled=false;if(current)$("studioGenerateOnce").disabled=!current.canGenerate||!$("studioGenerationConsent").checked;}});}
+  function action(id,handler){$(id).addEventListener("click",async()=>{if(busy)return;const button=$(id);busy=true;button.disabled=true;enableActions();try{await handler();}catch(error){panel.notice(error.message,true);}finally{busy=false;button.disabled=false;enableActions();}});}
   action("studioPair",async()=>{
     if(demo)throw Error("Install or reload the adapted FlowPilot extension first.");
     const code=$("studioPairCode").value;
@@ -42,7 +52,15 @@
   });
   action("studioRefresh",refresh);
   action("studioDisconnect",async()=>{render(await invoke("STUDIO_DISCONNECT"));$("studioGenerationConsent").checked=false;});
-  $("studioGenerationConsent").addEventListener("change",()=>{$("studioGenerateOnce").disabled=!current?.canGenerate||!$("studioGenerationConsent").checked;});
+  $("studioGenerationConsent").addEventListener("change",enableActions);
+  for(const id of ["studioRenewModel","studioRenewCredits","studioRenewConsent"])$(id).addEventListener(id==="studioRenewConsent"?"change":"input",()=>{$("studioRenewConsent").checked=id==="studioRenewConsent"?$(id).checked:false;enableActions();});
+  action("studioRenewAuthorization",async()=>{
+    const model=$("studioRenewModel").value.trim(),estimate=$("studioRenewCredits").value.trim(),expectedCredits=Number(estimate);
+    if(!current?.canRenew||!$("studioRenewConsent").checked||!model||estimate===""||!Number.isFinite(expectedCredits)||expectedCredits<0)throw Error("Review the actual Flow model, known expected credits, prompt and reference before renewal.");
+    render(await invoke("STUDIO_RENEW_AUTHORIZATION",{studioJobId:current.studioJobId,model,expectedCredits,confirmUnused:true,settingsReviewed:true,authorizeCreditUse:true,rightsConfirmed:true,requirementsApproved:true}));
+    $("studioGenerationConsent").checked=false;$("studioRenewConsent").checked=false;
+    panel.notice("The same unused front job is authorized with a fresh settings review. No generation started. Check its settings and use Generate authorized front once when ready.");
+  });
   action("studioGenerateOnce",async()=>{
     if(!current?.canGenerate||!$("studioGenerationConsent").checked)throw Error("Personally authorize the current single image target first.");
     render(await invoke("STUDIO_GENERATE",{studioJobId:current.studioJobId}));$("studioGenerationConsent").checked=false;await panel.refresh();

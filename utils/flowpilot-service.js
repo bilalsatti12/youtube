@@ -6,6 +6,7 @@ const { MASTER_SLOTS } = require('./visual-proof-plan');
 
 const EXTENSION_VERSION = '1.3.1';
 const ADAPTER_VERSION = 1;
+const ADAPTER_BUILD = 'aru-r2-renewal-2026-10-29';
 const TARGET_KINDS = ['story_scene','character_reference'];
 const SETTINGS_REVIEW_MAX_AGE = 15*60*1000;
 const ACTIVE_STATES = ['queued','received','running','completed','needs_review','importing'];
@@ -38,7 +39,7 @@ class FlowPilotService {
     const challenge=this.challenge;
     if(!challenge || challenge.expires<this.clock() || ++challenge.attempts>8 || !equal(challenge.hash,hash(String(input.code||'')))) error('Pairing code invalid or expired. Create a new code in Studio.',403);
     this.challenge=null;
-    const token=crypto.randomBytes(32).toString('hex'),pair={id:crypto.randomUUID(),origin,tokenHash:hash(token),createdAt:this.now(),lastSeenAt:this.now(),expiresAt:new Date(this.clock()+30*86400000).toISOString(),version:EXTENSION_VERSION,adapterVersion:ADAPTER_VERSION};
+    const token=crypto.randomBytes(32).toString('hex'),pair={id:crypto.randomUUID(),origin,tokenHash:hash(token),createdAt:this.now(),lastSeenAt:this.now(),expiresAt:new Date(this.clock()+30*86400000).toISOString(),version:EXTENSION_VERSION,adapterVersion:ADAPTER_VERSION,adapterBuild:input.adapterBuild===ADAPTER_BUILD?ADAPTER_BUILD:null};
     await this.db.setSetting('flowpilot_pairing',JSON.stringify(pair),'Local paired extension identity; token hash only');
     return {pairId:pair.id,token};
   }
@@ -52,7 +53,7 @@ class FlowPilotService {
     const pair=await this.pairing();
     const connected=Boolean(pair && new Date(pair.expiresAt).getTime()>this.clock() && this.clock()-new Date(pair.lastSeenAt).getTime()<30000);
     const rows=await this.db.getAllRows('SELECT * FROM flowpilot_jobs ORDER BY created_at DESC LIMIT 30');
-    return {connected,paired:Boolean(pair),extensionVersion:pair?.version||null,extensionOrigin:pair?.origin||null,lastSeenAt:pair?.lastSeenAt||null,
+    return {connected,paired:Boolean(pair),extensionVersion:pair?.version||null,adapterBuild:pair?.adapterBuild||null,extensionOrigin:pair?.origin||null,lastSeenAt:pair?.lastSeenAt||null,
       capabilities:{...CAPABILITIES,characterReferenceJobs:true},supportedTargetKinds:this.supportedKinds(pair),jobs:rows.map(row=>this.publicJob(this.parse(row))),manualResultSelection:true,
       limitation:'FlowPilot downloads through Chrome. Select that job’s downloaded image in its panel to transfer bytes; Studio never reads arbitrary local paths or Google sessions.'};
   }
@@ -249,11 +250,33 @@ class FlowPilotService {
       return this.publicJob(await this.getJob(id));
     });
   }
+  async renewAuthorization(pair,id,input={}) {
+    if(['confirmUnused','settingsReviewed','authorizeCreditUse','rightsConfirmed','requirementsApproved'].some(key=>input[key]!==true))error('Explicit unused-job confirmation, current settings review and one-image credit/rights authorization are required',400);
+    return this.locked(async()=>{
+      const job=await this.getJob(id),external=this.identity(job,pair,input);
+      const empty=value=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===0;
+      if(job.target_kind!=='character_reference'||job.state!=='received'||!job.extension_job_id||job.extension_job_id!==external||!empty(job.receipt)||!empty(job.result)||job.last_error!==null)error('Only an unused received character job without a receipt, result or error can renew authorization. Inspect existing work; never resubmit it.');
+      const latest=await this.pairing();
+      if(latest?.id!==pair.id||!(await this.status()).connected||!this.supportedKinds(latest).includes('character_reference'))error('Refresh the same paired character-capable extension before reviewing this unused job.');
+      const {contractHash:previousHash,...frozen}=job.contract,prior=job.contract.authorization,review=prior?.settingsReview;
+      if(previousHash!==job.contract_hash||hash(JSON.stringify(frozen))!==previousHash||prior?.generation!==true||prior.rightsConfirmed!==true||prior.requirementsApproved!==true||review?.confirmed!==true||!Number.isFinite(Date.parse(review.reviewedAt)))error('The existing authorized contract is not intact. No renewal or generation is allowed.');
+      const settingsReview=this.settingsReview({confirmed:true,model:input.model,expectedCredits:input.expectedCredits});
+      if(input.model!==job.contract.model||settingsReview.model!==review.model||settingsReview.expectedCredits!==review.expectedCredits)error('The actual model or displayed credit estimate changed. Stop and review the changed request; renewal cannot alter its settings.');
+      await this.revalidate(job);
+      const at=this.now(),renewals=prior.renewals===undefined?[]:prior.renewals;
+      if(!Array.isArray(renewals))error('The authorization renewal history is invalid. Inspect the existing job.');
+      const contract={...frozen,authorization:{...prior,authorizedAt:at,settingsReview,renewalOf:previousHash,renewals:[...renewals,{renewedAt:at,previousContractHash:previousHash,previousAuthorizedAt:prior.authorizedAt,previousReviewedAt:review.reviewedAt,unusedAcknowledged:true}]}};
+      const contractHash=hash(JSON.stringify(contract));contract.contractHash=contractHash;
+      const updated=await this.db.executeQuery("UPDATE flowpilot_jobs SET contract=?,contract_hash=?,updated_at=? WHERE id=? AND state='received' AND pair_id=? AND extension_job_id=? AND contract_hash=? AND receipt=? AND result=? AND last_error IS NULL",[JSON.stringify(contract),contractHash,at,id,pair.id,external,previousHash,JSON.stringify(job.receipt),JSON.stringify(job.result)]);
+      if(updated.changes!==1)error('The job changed during authorization renewal. Inspect it before any generation; no retry was started.');
+      return {job:this.publicJob(await this.getJob(id))};
+    });
+  }
   async poll(pair,input) {
     this.checkVersion(input);
     const latest=await this.pairing();if(latest?.id!==pair.id)error('Pairing was replaced',401);
     const supportedTargetKinds=Array.isArray(input.supportedTargetKinds)?TARGET_KINDS.filter(kind=>input.supportedTargetKinds.includes(kind)):['story_scene'];
-    await this.db.setSetting('flowpilot_pairing',JSON.stringify({...latest,lastSeenAt:this.now(),supportedTargetKinds}),'Local paired extension identity; token hash only');
+    await this.db.setSetting('flowpilot_pairing',JSON.stringify({...latest,lastSeenAt:this.now(),supportedTargetKinds,adapterBuild:input.adapterBuild===ADAPTER_BUILD?ADAPTER_BUILD:null}),'Local paired extension identity; token hash only');
     const row=await this.db.getRow('SELECT * FROM flowpilot_jobs WHERE pair_id=? AND state IN (\'queued\',\'received\',\'running\',\'completed\',\'needs_review\') ORDER BY created_at LIMIT 1',[pair.id]);
     if(row&&!supportedTargetKinds.includes(row.target_kind||'story_scene'))return {job:null,blocked:true,message:'This installed client does not support the active request target. Reload the adapted extension; no generation was dispatched.'};
     if(row) {
