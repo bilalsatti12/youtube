@@ -54,7 +54,7 @@ async function harness(options={}){
     throw Error('Unknown offline bridge route');
   };
   const bridge=create({chrome,fetch,crypto:crypto.webcrypto,assets:{put:async asset=>assetRows.push(asset)},core:C,studio:S,getState:()=>state,
-    assertTarget:async()=>{},enqueueSingle:async job=>{enqueues++;if(options.failEnqueue)throw Error('DISPOSABLE uncertain queue acknowledgement');state.jobs.unshift(job);return {jobId:job.id};},tick:async()=>{ticks++;}});
+    assertTarget:async()=>{},preflight:async()=>{if(options.failPreflight)throw Error('DISPOSABLE missing Flow helper');},enqueueSingle:async job=>{enqueues++;if(options.failEnqueue)throw Error('DISPOSABLE uncertain queue acknowledgement');state.jobs.unshift(job);return {jobId:job.id};},tick:async()=>{ticks++;}});
   await bridge.pair('disposable-code');
   return {bridge,storage,requests,assetRows,state,downloads,get enqueues(){return enqueues;},get ticks(){return ticks;},get writes(){return writes;},
     setContract:value=>current=value,setJobState:value=>jobState=value,setBlocked:()=>{current=null;blocked=true;},setOffline:()=>offline=true};
@@ -210,6 +210,12 @@ test('missing character history cannot be recreated from a previously received o
     assert.equal(JSON.stringify(h.storage),before);assert.equal(h.writes,writes);assert.equal(h.storage[S.JOBS],undefined);assert.equal(h.storage[S.PENDING],undefined);
     assert.equal(h.requests.filter(row=>row.url.endsWith('/status')).length,0);assert.equal(h.enqueues,0);assert.equal(h.ticks,0);assert.equal(h.assetRows.length,0);
   }
+});
+
+test('Flow helper preflight failure occurs before references, reservation or native enqueue',async()=>{
+  const h=await harness({failPreflight:true});await h.bridge.poll();const original=h.storage[S.JOBS].character_job_fixture.attemptedAt;
+  await assert.rejects(h.bridge.generate('character_job_fixture'),/missing Flow helper/);
+  assert.equal(original,null);assert.equal(h.storage[S.JOBS].character_job_fixture.attemptedAt,null);assert.equal(h.requests.filter(row=>row.url.includes('/references/')).length,0);assert.equal(h.assetRows.length,0);assert.equal(h.enqueues,0);assert.equal(h.ticks,0);
 });
 
 test('a fresh queued character request cannot fabricate unused history over any existing native identity',async()=>{
