@@ -99,6 +99,23 @@ async function flowpilotCharacterReferenceTests(){
     await assert.rejects(service.updateStatus(pair,authorized.id,{...identity(authorized),target:{...authorized.target,masterRevision:3},status:'received'}),/does not match/);
     await assert.rejects(service.updateStatus(pair,authorized.id,{...identity(authorized),productionId:'offline_existing_production',sceneId:'fake_scene',status:'received'}),/does not match/);
     const reference=await service.reference(pair,authorized.id,'revision_source_front');assert.deepEqual(reference.buffer,parentBytes);
+    const referenceUrl=base+`/api/flowpilot/bridge/jobs/${authorized.id}/references/revision_source_front`;
+    const referenceHeaders={Origin:origin,Authorization:`Bearer ${connection.token}`,'Content-Type':'application/json'};
+    const beforeReference=JSON.stringify(await service.getJob(authorized.id));
+    assert.equal((await fetch(referenceUrl,{headers:{Authorization:`Bearer ${connection.token}`}})).status,403,'Originless privileged GET must remain refused');
+    assert.equal((await fetch(referenceUrl,{method:'POST',headers:{...referenceHeaders,Origin:`chrome-extension://${'b'.repeat(32)}`},body:'{}'})).status,403);
+    assert.equal((await fetch(referenceUrl,{method:'POST',headers:{...referenceHeaders,Authorization:'Bearer incorrect-fixture-token'},body:'{}'})).status,401);
+    const postReference=await fetch(referenceUrl,{method:'POST',headers:referenceHeaders,body:'{}'});
+    assert.equal(postReference.status,200,await postReference.clone().text());assert.match(postReference.headers.get('content-type'),/^image\/png/);
+    assert.deepEqual(Buffer.from(await postReference.arrayBuffer()),parentBytes);
+    const getReference=await fetch(referenceUrl,{headers:referenceHeaders});assert.equal(getReference.status,200);assert.deepEqual(Buffer.from(await getReference.arrayBuffer()),parentBytes);
+    const viewedMaster=await visuals.master(master.id);
+    try{
+      await db.executeQuery('UPDATE character_masters SET spec=? WHERE id=?',[JSON.stringify({...viewedMaster.spec,design:viewedMaster.spec.design+' Changed during reference transfer.'}),master.id]);
+      assert.equal((await fetch(referenceUrl,{method:'POST',headers:referenceHeaders,body:'{}'})).status,409);
+    }finally{await db.executeQuery('UPDATE character_masters SET spec=? WHERE id=?',[viewedMaster.snapshot.spec,master.id]);}
+    assert.equal(JSON.stringify(await service.getJob(authorized.id)),beforeReference);
+    mark('Reference JSON POST returns exact image bytes without state changes while strict paired Origin/token checks, legacy GET compatibility and stale-target refusal remain intact.');
     await service.updateStatus(pair,authorized.id,{...identity(authorized),status:'received'});await service.updateStatus(pair,authorized.id,{...identity(authorized),status:'running'});
     const filename=`${authorized.contract.downloadName}.png`,buffer=await image(12);
     await assert.rejects(service.importResult(pair,authorized.id,identity(authorized),{buffer,filename,downloadId:51,contentType:'image/png'}),/completed/);
@@ -123,6 +140,7 @@ async function flowpilotCharacterReferenceTests(){
     now+=SETTINGS_REVIEW_MAX_AGE+1;
     const expired=await service.poll(pair,{...features,submissionJobId:authorized.id});assert.equal(expired.blocked,true);assert.equal(expired.job,null);assert.equal((await service.getJob(authorized.id)).state,'needs_review');
     await service.cancel(authorized.id,{confirmResolved:true});
+    assert.equal((await fetch(base+`/api/flowpilot/bridge/jobs/${authorized.id}/references/revision_source_front`,{method:'POST',headers:referenceHeaders,body:'{}'})).status,403,'Cancelled jobs cannot transfer references');
     mark('A fresh final submission check pauses an expired model/credit review without expiring normal completed-result monitoring or automatically resubmitting.');
     const currentSecond=await visuals.master(second.id),savedSpec=currentSecond.snapshot.spec;
     await db.executeQuery('UPDATE character_masters SET spec=? WHERE id=?',[JSON.stringify({...currentSecond.spec,design:currentSecond.spec.design+' Changed after preparation.'}),second.id]);

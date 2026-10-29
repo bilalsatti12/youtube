@@ -35,9 +35,12 @@ function registerFlowPilotAPI(studio,protect) {
   studio.app.post(bridge+'/pair',route(req=>service.pair(req.body,req.get('origin'))));
   studio.app.post(bridge+'/poll',route(req=>service.poll(req.flowpilotPair,req.body)));
   studio.app.post(bridge+'/jobs/:id/status',route(req=>service.updateStatus(req.flowpilotPair,req.params.id,req.body)));
-  studio.app.get(bridge+'/jobs/:id/references/:referenceId',async(req,res)=>{
+  const sendReference=async(req,res)=>{
     try {const ref=await service.reference(req.flowpilotPair,req.params.id,req.params.referenceId);res.type(ref.type).send(ref.buffer);}catch(e){res.status(e.status||400).json({error:e.message});}
-  });
+  };
+  studio.app.get(bridge+'/jobs/:id/references/:referenceId',sendReference);
+  // Privileged Chrome GETs can omit Origin. A JSON POST retains the exact paired-origin check.
+  studio.app.post(bridge+'/jobs/:id/references/:referenceId',sendReference);
   studio.app.put(bridge+'/jobs/:id/result',express.raw({type:['image/png','image/jpeg','image/webp'],limit:'30mb'}),route(async req=>{
     const identity={productionId:req.get('x-production-id'),sceneId:req.get('x-scene-id'),contractHash:req.get('x-contract-hash'),extensionJobId:req.get('x-extension-job-id')};
     if(req.get('x-target-kind'))identity.target={kind:req.get('x-target-kind'),masterId:req.get('x-master-id'),masterRevision:Number(req.get('x-master-revision')),slot:req.get('x-reference-slot')};

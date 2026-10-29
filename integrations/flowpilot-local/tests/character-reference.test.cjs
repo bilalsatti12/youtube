@@ -33,7 +33,11 @@ async function harness(options={}){
     if(url.endsWith('/pair'))return json({pairId:'pair_fixture',token:'disposable-pairing-value'});
     assert.equal(init.headers.Authorization,'Bearer disposable-pairing-value');
     if(url.endsWith('/poll')){if(offline)throw Error('DISPOSABLE server unavailable');return json({job:current,jobState:current?jobState:null,...(blocked?{blocked:true,message:'Revision source changed; creator review required.'}:{})});}
-    if(url.includes('/references/'))return new Response(options.badReference?Buffer.from('changed fixture'):reference,{status:200,headers:{'Content-Length':String(reference.length)}});
+    if(url.includes('/references/')){
+      assert.equal(init.method,'POST');assert.equal(init.headers['Content-Type'],'application/json');assert.deepEqual(JSON.parse(init.body),{});
+      if(options.referenceDenied)return new Response(JSON.stringify({error:'Only the paired Chrome extension may use the bridge'}),{status:403,headers:{'Content-Type':'application/json'}});
+      return new Response(options.badReference?Buffer.from('changed fixture'):reference,{status:200,headers:{'Content-Length':String(reference.length)}});
+    }
     if(url.endsWith('/status'))return json(serverImported?{state:'imported_pending_review'}:{saved:true});
     if(url.endsWith('/result')){serverImported=true;return options.importAckLost?new Response('DISPOSABLE lost JSON acknowledgement',{status:200}):json({masterId:target.masterId,revision:2,slot:'front',approved:false,state:'imported_pending_review'});}
     throw Error('Unknown offline bridge route');
@@ -52,6 +56,14 @@ function finishDownload(h,downloadId=41){
   h.downloads.push({id:downloadId,state:'complete',filename:'C:\\Downloads\\FlowPilot\\mdus-character_job_fixture.png',fileSize:result.length,url:'https://example.invalid/signed?token=DO_NOT_TRANSFER',referrer:'https://flow.google.com/project/PRIVATE_FIXTURE'});
   return {studioJobId:'character_job_fixture',filename:'mdus-character_job_fixture.png',type:'image/png',size:result.length,base64:result.toString('base64')};
 }
+
+test('reference binary transport uses authenticated JSON POST and a denial never enqueues or retries generation',async()=>{
+  const h=await harness({referenceDenied:true});await h.bridge.poll();
+  await assert.rejects(h.bridge.generate('character_job_fixture'),/HTTP 403; extension origin was not accepted/);
+  assert.equal(h.enqueues,0);assert.equal(h.ticks,0);assert.equal(h.assetRows.length,0);
+  assert.equal(h.requests.filter(request=>request.url.includes('/references/')).length,1);
+  const current=await h.bridge.current();assert.equal(current.record.attemptedAt,null);assert.equal(current.record.pairId,'pair_fixture');
+});
 
 test('v2 character identity stays distinct from canonical scenes and rejects unsupported targets',()=>{
   const raw=characterContract(),validated=S.validateContract(raw,'pair_fixture');
