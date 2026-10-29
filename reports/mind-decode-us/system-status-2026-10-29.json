@@ -1,0 +1,155 @@
+{
+  "title": "Mind Decode US System Ki Mukammal Report",
+  "subtitle": "Ab tak ka kaam system ki capabilities aur baqi production",
+  "date": "29 October 2026",
+  "snapshot": "2:48 PM PKT on 29 October 2026",
+  "applicationBaseline": "176dd57e39f36850c95579f4ce1243d4418eec03",
+  "language": "Roman Urdu with English technical names",
+  "pages": [
+    {
+      "heading": "1 Aaj system kis stage par hai",
+      "blocks": [
+        {"type":"p","text":"Hamara local Studio research, original planning, character continuity, scene review aur controlled visual production ke liye ban chuka hai. Is waqt system Setup Mode mein chal raha hai. Latest health response mein setup_required, version 2.11.0 aur agents ki empty list thi. Autonomous model agents aur YouTube publishing abhi active nahi hain."},
+        {"type":"p","text":"Sab se aham live progress yeh hai ke updated FlowPilot ne actual Aru r1 image Google Flow mein upload ki, reference attach ki aur exact Aru r2 prompt fill kiya. Queue ne submitted dikhaya. Is attempt ka r2 result, native result download aur Studio import confirm nahi hua; job ab needs_review mein hai."},
+        {"type":"table","headers":["Hissa","Current halat","Iska matlab"],"widths":[1.65,1.15,4.1],"rows":[["Research aur planning","Available","Local profile, approved sources, evidence notes aur original story planning use ho sakti hai."],["Aru r1","Preserved","Actual front image aur provenance safe hain; creator ne revision maangi hai."],["Aru r2","Needs review","Prompt aur reference transfer verified; nayi image ki completion unconfirmed hai."],["Story proof","Awaiting artwork","Wohi 7 scenes aur 54 planned seconds hain. Artwork aur narration baqi hain."],["Autonomous agents","Inactive","Provider setup aur readiness ke baad hi relevant automation chalegi."],["Final video","Pending","Is production ka finished canonical MP4 verify nahi hua."]]},
+        {"type":"p","text":"Yeh report completed implementation, offline tests aur actual live evidence ko alag rakhti hai. Koi feature code mein hona us feature ka is channel par end to end live result milne ke barabar nahi hai. Snapshot 29 October 2026, 2:48 PM PKT ka hai. Baad mein provider ya local state badal sakti hai."},
+        {"type":"source","text":"Records: S1, S3, S6, S8. Current /health, /api/visual-production aur /api/flowpilot/local/status ke read-only checks."}
+      ]
+    },
+    {
+      "heading":"2 Ab tak kya complete ho chuka hai",
+      "blocks":[
+        {"type":"h2","text":"Existing Studio aur source preservation"},
+        {"type":"p","text":"Existing application, database, Manual Google Flow workflow aur Creative Memory ko continue kiya gaya hai. Private GitHub repository par source, tests aur safe documentation preserve ki ja rahi hai. Public upstream fetch ke liye retained hai aur us par push disabled hai."},
+        {"type":"h2","text":"Milestones 1 aur 1 point 5"},
+        {"type":"p","text":"Local creator profile, Home planning, Competitor Desk, Creative Memory aur publication evidence ka workflow bana. Public channel evidence mein retrieval time, exact ya rounded counters, source identity aur unknown fields record hote hain. Saved public evidence complete channel census ya private YouTube Analytics nahi hai."},
+        {"type":"h2","text":"Mind Decode US rebrand"},
+        {"type":"p","text":"Creator ne confirm kiya ke Mind Decode US existing channel ka rebrand hai. Versioned local profile revision 2 mein nayi identity aur three content pillars save hain; Inside the Pattern ka original profile aur historical records preserved hain. Rebrand ne public YouTube channel metadata automatically change nahi ki."},
+        {"type":"h2","text":"Competitor reset aur original creative direction"},
+        {"type":"p","text":"Creator-approved reset ne active learning ko exactly four channels tak limit kiya. Purane references, rain-video lesson aur stale recommendation contexts active planning se remove hue. Nayi Visual Bible ne original expressive stickman storytelling, meaningful props, continuity aur evidence boundaries define kiye."},
+        {"type":"h2","text":"Milestone 2 aur Character Masters"},
+        {"type":"p","text":"Character revisions, front-design feedback, nine-reference Master approval, scene artwork QC, narration import, thumbnail review aur local FFmpeg proof assembly implement hua. Existing seven-scene proof saved hai. Aru r1 ki real front image preserved hai aur expressive face plus simpler limbs ke liye separate r2 proposal bana hai."},
+        {"type":"h2","text":"FlowPilot integration aur actual live attempt"},
+        {"type":"p","text":"Creator-owned FlowPilot Local 1.3.1 extension reuse hui. Story scenes ke saath character-reference jobs, paired loopback bridge, frozen identities, one-job spending boundary aur exact downloaded-file import add hue. Real reference upload aur prompt entry tak live evidence mil chuka hai; r2 completion par current attempt blocked hai."},
+        {"type":"source","text":"Records: S1 to S8. Purane reports ke historical snapshots par latest dated follow-up ko priority di gayi hai."}
+      ]
+    },
+    {
+      "heading":"3 Channel intelligence aur competitor learning",
+      "blocks":[
+        {"type":"p","text":"System public channel aur video evidence save kar sakta hai, covered subjects ko track kar sakta hai aur original topic planning mein repetition ko kam kar sakta hai. Har observation ka source aur inspection scope alag record hota hai. Missing private data ko invented CTR, retention ya audience demand mein convert nahi kiya jata."},
+        {"type":"table","headers":["Approved source","Creative role"],"widths":[2.05,4.85],"rows":[["@PsychToonsHQ","Psychology topics, curiosity, explanatory framing aur packaging."],["@Inkexplainer96","Creator ka Primary Creative Benchmark. Yeh measured performance winner ka claim nahi hai."],["@Psych2go","Emotional relatability, accessible psychology aur character expressions."],["@PsychSignalHQ","Specific micro-behaviors, surprising questions aur philosophical psychology."]]},
+        {"type":"h2","text":"Actual research kitni hui hai"},
+        {"type":"p","text":"28 October ke research record mein 89 listing entries discovered aur 71 unique videos sampled hain. 14 thumbnails visually inspect hue, 14 videos ke decoded playback frames sample hue aur 11 caption excerpts review hue. Complete video watches 0 aur genuine audio listens 0 hain. Sampled material ko full video ya narration review nahi kaha gaya."},
+        {"type":"p","text":"Five new creative hypotheses us research baseline par human approval ke liye pending thin. System assistant suggestion, creator approval aur measured audience outcome ko alag rakhta hai. Actual script generation pending competitor hypotheses use nahi kar sakti."},
+        {"type":"h2","text":"Creator is se kya kar sakta hai"},
+        {"type":"bullets","items":["Exact channel ya video identity ke saath metadata, thumbnail notes aur timestamped visual observations save karna.","Apne full-watch aur audio-review notes scope attestations ke saath record karna.","Observed principle ko original story decision mein convert karke approve ya reject karna.","Source change hone par stale context ko identify karna aur current sources se nayi planning karna.","Published outcome data milne par comparable pillar, format aur editorial-era cohorts mein learning dekhna."]},
+        {"type":"p","text":"Ink ki artistic direction se original staging aur clarity seekhi ja sakti hai. Competitor character, silhouette, script ya pose copy karna current creative policy ka hissa nahi hai. Public views se creative choice ki causality ya guaranteed growth establish nahi hoti."},
+        {"type":"source","text":"Records: S2, S4. Current approved generation: mind_decode_four_2026_10_28."}
+      ]
+    },
+    {
+      "heading":"4 Story planning aur script support",
+      "blocks":[
+        {"type":"p","text":"Mind Decode US ka direction Human History and Evolution, Psychology and Human Behavior aur Science Behind Human Nature hai. System multi-pillar topics plan kar sakta hai. Har week ek animated explainer creator ka target hai; yeh measured publishing cadence nahi hai."},
+        {"type":"h2","text":"Idea se usable brief tak"},
+        {"type":"p","text":"Planning mein channel fit, curiosity, premise, hook, conflict, payoff, visual beats, thumbnail direction, sources, freshness aur uncertainty aati hai. Saved publication coverage aur creator feedback se repeated subjects identify hote hain. Recommendations editorial proposals hain; un ke saath virality, CTR ya revenue forecast attach nahi hota."},
+        {"type":"p","text":"Structured script preview non-spending hai aur actual script request ke same builder se banti hai. Request narrative mode, profile revision, content pillars, sources aur visual policy carry karti hai. Configured model se actual script generation current Setup Mode mein inactive hai."},
+        {"type":"h2","text":"Evidence ko kaise handle kiya jata hai"},
+        {"type":"table","headers":["Evidence class","Script mein use"],"widths":[2.25,4.65],"rows":[["Established evidence","Source-supported finding ko uske actual scope mein explain karna."],["Scholarly interpretation","Research ki interpretation ko observation se alag label karna."],["Uncertain or debated","Disagreement, missing detail aur uncertainty ko visible rakhna."],["Dramatized illustration","Fictional maker, scene ya action ko documented historical event ki tarah present na karna."]]},
+        {"type":"p","text":"Historical aur scientific scripting missing scholarly sources par refuse kar sakti hai. Allowed source list ke bahar invented source links aur generic fictional narration fallback se bachne ke safeguards hain. Har factual claim phir bhi human factual review maangta hai."},
+        {"type":"h2","text":"Creative Memory ka practical role"},
+        {"type":"p","text":"Creative Memory source se observation, hypothesis, original decision aur planning context tak trace save karti hai. Creator feedback agle plans ko inform kar sakta hai. Yeh model retraining ya already proven audience-performance improvement ka claim nahi hai."},
+        {"type":"p","text":"Current production proposal ka title The Tree That Refused to Be Glue hai. Iska maker aur depicted repair illustrative hain. Topic, sources, dramatization aur spoken narration ki creator review abhi production gate ka hissa hai; title aur episode canonical approval nahi le chuke."},
+        {"type":"source","text":"Records: S1, S4, S5, S6. Purane recommendation cards ko current canonical episode nahi maana gaya."}
+      ]
+    },
+    {
+      "heading":"5 Visual Bible aur Aru Character Master",
+      "blocks":[
+        {"type":"p","text":"Visual Bible original stickman identity, readable facial expression, purposeful hand action aur clear silhouette define karti hai. Character face, proportions, palette, lighting aur recurring props scene to scene consistent rehne chahiye. Main-story preference 80 to 90 percent screen time ki hai; yeh fixed image quota nahi hai."},
+        {"type":"image","path":"data/character-masters/character_69984ea1-f48a-4b59-b2d3-423166245ad2/4008bae3-b889-45a5-8117-34790dd4e2b9.jpg","width":4.2,"caption":"Actual preserved Aru r1 front. Historical revision reference; final approved design nahi hai."},
+        {"type":"h2","text":"R1 se R2 mein kya badalna hai"},
+        {"type":"p","text":"Creator ki feedback expressive face aur simpler limbs hai. Frozen r2 prompt independent readable brows, chhoti clear curved mouth, clean single-line arms aur legs, aur simple hands/feet maangta hai. Face identity, head outline, proportions aur muted palette preserve honi chahiye. Clay wrap character ke left shoulder par rahe, jo front view mein viewer ka right hai."},
+        {"type":"p","text":"R1 ki original JPEG bytes, provenance aur SHA-256 intact hain. R2 separate revision proposal hai; original r1 overwrite nahi hui. Nayi r2 image abhi verified available nahi, is liye uski actual expression ya anatomy quality assess nahi ki ja sakti."},
+        {"type":"h2","text":"Approval ka current rule"},
+        {"type":"p","text":"Front-design approval sirf front par creator ka decision record karti hai. Full Master lock ke liye nine distinct references, six design checks aur exact displayed inventory par explicit approval chahiye. Slots front, three-quarter, side, curiosity, frustration, uncertainty, relief, effort aur pointing hain. Imported image automatically approved nahi hoti."},
+        {"type":"source","text":"Records: S5, S6, S8. R1 source identity aur full hash appendix mein hain."}
+      ]
+    },
+    {
+      "heading":"6 FlowPilot kya kar sakta hai",
+      "blocks":[
+        {"type":"p","text":"FlowPilot Local 1.3.1 creator ki existing Chrome extension hai. Updated source folder integrations/flowpilot-local/extension hai. Installed folder creator ne confirm kiya aur authenticated heartbeat ne story_scene ke saath character_reference support advertise ki. Local Studio aur extension ka bridge exact paired origin aur token check karta hai."},
+        {"type":"p","text":"Har job scene ya character target, exact prompt, revision aur reference identities se bind hoti hai. Reference transfer sirf authorized image bytes ka hai. Google cookies, OAuth, signed media URLs ya arbitrary local files transfer nahi hote. Receive, readiness preview aur pairing apne aap generation start nahi karte."},
+        {"type":"table","headers":["Workflow stage","Current Aru r2 evidence"],"widths":[2.4,4.5],"rows":[["Studio character job","Same replacement target, frozen prompt aur r1 reference preserved."],["Extension receives target","Character support aur same native job identity confirmed."],["Actual reference upload","Original r1 bytes Google Flow mein upload aur Ingredient attach observed."],["Exact prompt entry","Frozen prompt composer mein filled observed."],["Submit action","Creator ne actual Queue mein submitted report kiya. Provider acceptance unconfirmed."],["Real completion","Koi verified new r2 result nahi mila."],["Native result download","Koi result download receipt nahi mili."],["Exact bound import","Receipt/result empty; Studio r2 import nahi hua."],["Creator quality approval","Actual new image review aur Master lock pending hain."]]},
+        {"type":"p","text":"Actual settings review Nano Banana 2.1, Image, 16:9, x1 aur displayed expected 0 credits par hui thi. Expected display ko actual zero billing ka proof nahi maana gaya. Har new live generation ke liye specific creator authorization aur current settings/cost review chahiye; unknown cost ko zero nahi maana jata."},
+        {"type":"p","text":"One job at a time aur durable attempt boundary automatic spending replay ko rokti hai. Final pre-submission authorization check ab bhi required hai. Exact downloaded file creator manually select karta hai; filename aur known size receipt se match honi chahiye. Import ke baad personal visual QC alag decision hai."},
+        {"type":"source","text":"Records: S7, S8. Offline tests live Google Flow completion ka substitute nahi hain."}
+      ]
+    },
+    {
+      "heading":"7 Actual Flow attempt ka result",
+      "blocks":[
+        {"type":"p","text":"Purani blocked job ko audit mein preserve karke cancel karne aur exactly one replacement prepare karne ka creator ne explicit exception approve kiya tha. Replacement ki one front generation alag specifically authorize hui. First preparation acknowledgement uncertain thi; same reservation ke liye controlled continuation add hui, jise creator ne fresh review ke baad ek baar press kiya."},
+        {"type":"image","path":"temp/flowpilot-live-proof/aru-r2-attempt-needs-review.png","width":6.9,"caption":"Actual original Flow project ka final observed view. Original r1 aur uploaded r1 reference dikhte hain; yeh nayi r2 image ka proof nahi hai."},
+        {"type":"p","text":"29 October 2026 ko 2:42:31 PM PKT par same replacement needs_review mein aa gayi. Receipt aur result empty rahe. Flow par warning thi: Could not connect to the reCAPTCHA service. Please check your internet connection and reload to get a reCAPTCHA challenge. Yeh service warning hai; interactive challenge ya confirmed provider rejection ka proof nahi hai."},
+        {"type":"p","text":"Naya source guard exact visible warning par review blocker return karta hai. Is unresolved attempt mein extension reload karke guard inject nahi hua. Koi second submit, automatic retry, third job, r1 overwrite ya Master lock nahi kiya gaya. Agla safe step existing attempt ko reconcile karna hai; Generate ya Retry dobara dabana current approval se automatically authorized nahi hai."},
+        {"type":"source","text":"Records: S8. Latest read-only API check 2:48 PM PKT par bhi needs_review aur empty receipt/result dikhata hai."}
+      ]
+    },
+    {
+      "heading":"8 Existing seven scene production",
+      "blocks":[
+        {"type":"p","text":"Current saved proof wahi seven-scene, 54-second proposal hai. Koi different canonical episode create nahi ki gayi. Planned story time 46 seconds aur evidence diagram 8 seconds hai. Actual narration ke baad final cut timing badal sakti hai; approved proof ka total 45 to 60 seconds ke andar rehna chahiye."},
+        {"type":"table","headers":["Scene","Sec","Planned visual"],"widths":[2.35,0.45,4.1],"rows":[["Establish the work area","6","Birch woodland mein same mat, handle aur separate point ka readable setup."],["The physical action fails","8","Loose point same notch se just clear; safe readable hand action."],["A readable reaction","5","Face aur hands ke close-up mein uncertainty."],["Inspect the actual gap","7","Unchanged joint, stone base aur bark clue ka macro view."],["Cause and consequence","8","Clearly illustrative loose aur adhesive-joint comparison."],["What the evidence can show","8","Original reference-comparison diagram; invented measurement nahi."],["Return to the story","12","Same props aur lighting ke saath cautious check aur wider payoff."]]},
+        {"type":"p","text":"First two prompts readable single instants ke liye revise hue hain. R2 automatically existing proof ka canonical Master nahi bani. Actual scene artwork, exact approved narration aur thumbnail artwork abhi missing hain. Image present hona bhi fourteen personal visual checks aur explicit approval ka replacement nahi hai."},
+        {"type":"h2","text":"Local renderer ki capability"},
+        {"type":"p","text":"Real approved stills aur narration milne par FFmpeg local assembly kar sakta hai. Hard cuts narration boundaries follow karte hain; selected stills par optional centered 3 percent push/pull move available hai. Missing ya rejected art ko generic fallback se replace karna current canonical proof mein allowed nahi hai."},
+        {"type":"p","text":"Render ke baad audio/video decode, 1920 by 1080, 30 fps, timing aur peak-level checks hote hain. Har beat se three actual frames extract hote hain. Peak level clipping-risk signal hai; creator ko actual MP4 dekhna aur sunna hota hai. Current proof workflow optional music/SFX automatically add nahi karta."},
+        {"type":"source","text":"Record: S6. Proof identity appendix mein hai. Current status awaiting_artwork hai; finished video ka claim nahi hai."}
+      ]
+    },
+    {
+      "heading":"9 Wider application ki capabilities",
+      "blocks":[
+        {"type":"p","text":"Existing application mein neeche diye modules implemented hain. Current Setup Mode aur empty agents list ki wajah se automated/provider-dependent flows active nahi hain. Inki availability configuration, permissions, valid media aur relevant approval par depend karti hai; is report mein inka current channel par live success claim nahi kiya gaya."},
+        {"type":"table","headers":["Module","Implemented use","Abhi ki condition"],"widths":[1.25,3.2,2.45],"rows":[["AI agents","Strategy, scripts, thumbnail concepts/images, SEO aur production pipeline.","Providers aur readiness required; agents inactive."],["Scene Repair","Scene manifest, reorder, revision invalidation, rights-cleared replacement aur rebuild.","Local workflow available; paid regeneration separate confirmation maangti hai."],["Narration","Exact per-scene recording import; configured TTS provenance aur audio checks.","Manual import available; automatic TTS inactive; proof audio missing."],["Thumbnails","Three proof briefs, import, actual 160 by 90 readability review aur selection.","Briefs ready; artwork aur personal review pending."],["Shorts","Valid source timeline se candidate windows, 9:16 render aur SRT support.","Finished approved source chahiye; current channel Short demonstrated nahi."],["Discoverability","Local advisory SEO preflight, rule/severity evidence aur reasoned dismissal.","Available advice metadata ko silently rewrite nahi karti."],["Scheduling and upload","Review-gated queue, privacy/time settings, validation aur uncertain-upload reconciliation.","Configuration/OAuth gated; abhi disabled; YouTube write authorization nahi."],["Official analytics","24-hour/7-day snapshots, CTR, retention, engagement aur scene mapping.","Authorized official access aur real measurements required; missing data unknown."],["Growth experiments","Approved packaging arms, minimum-data checks, inconclusive result aur control restore.","Inactive; no active experiment ya performance uplift established."],["Audience engagement","Comment sync, themes, suggested replies aur audience-requested ideas.","Relevant YouTube access aur per-reply approval required; automatic posting active nahi."]]},
+        {"type":"p","text":"Autonomous operation ka base framework objectives, cadence, budget boundaries aur durable checkpoints support karta hai. Isko enable karna alag readiness step hai. Automation creator approval, factual review, reference rules ya spending consent ko bypass nahi karti."},
+        {"type":"source","text":"Records: S9, S10 aur current /health. Broad inherited features ko current Mind Decode production gates ke saath qualify kiya gaya hai."}
+      ]
+    },
+    {
+      "heading":"10 First real episode tak ka workflow",
+      "blocks":[
+        {"type":"steps","items":["Pehle current r2 attempt reconcile karein. Google Flow ki service/verification problem aur existing job/result ka actual status review ho. Current attempted job ko reset, duplicate ya automatically resubmit na karein.","Jab ek genuine r2 output mile, uska native download aur exact receipt-bound import verify ho. Phir actual expressive eyes/brows, simple limbs, Aru identity, shoulder wrap, palette, readable hands/feet aur unwanted text/logos inspect hon.","Creator front-design decision record kare. Front approval ke baad additional reference generation ke liye separate permission le kar current nine-reference inventory complete karein; full Master ko exact inventory par approve aur lock karein.","Wohi saved seven-scene proof continue karein. Locked references aur scene prompts se distinct original art banayein, rights confirm karein aur fourteen personal QC checks ke baad images approve karein.","Topic, sources, dramatization aur exact spoken narration review karein. Har beat ki actual rights-cleared recording import karein; measured audio duration final cut set kare.","Three thumbnail briefs mein se actual artwork prepare/import karein aur small-size readability personally inspect karein.","Local render aur decoded frame checks complete karein. Actual full MP4 watch/listen review ke baad output approval dein. Publishing future mein separate configuration aur creator authorization ke saath ho."]},
+        {"type":"h2","text":"Lean reference approach ka isolated plan"},
+        {"type":"p","text":"Creator front, three-quarter aur six-panel expression/pose sheet consider kar raha hai, side view sirf zarurat par. Small comparison first-scene curiosity aur second-scene effort par isolate ho sakta hai. Har panel ki semantic mapping, front/sheet/crop hashes, crop version aur individual approval chahiye hogi."},
+        {"type":"p","text":"Yeh comparison proposal hai; current nine-reference gate change nahi hui. Fewer files se actual credit savings ya better continuity prove nahi hoti. Additional references ya comparison artwork bina separate permission generate nahi honge."},
+        {"type":"source","text":"Records: S6, S7, S8, S11. Is document ki preparation ne generation, credits use, approval ya public posting start nahi ki."}
+      ]
+    },
+    {
+      "heading":"11 Verification aur source protection",
+      "blocks":[
+        {"type":"table","headers":["Verification","Latest relevant result","Scope"],"widths":[1.8,1.55,3.55],"rows":[["System suites","62 of 62 passed","Preceding same-reservation continuation work; historical latest full-system run."],["Extension suite","132 of 132 passed","Latest warning-guard work, including three new content-warning groups."],["Focused backend groups","20 passed","Typed character-target and continuation backend checks in preceding work."],["Lint","Passed","Latest source changes had no reported lint errors or warnings."],["Actual Flow evidence","Partial chain","Reference upload, Ingredient, exact prompt and recorded submit observed. Completion/import absent."],["Current health","Setup required","Version 2.11.0; initialized true; setupRequired true; agents empty."]]},
+        {"type":"p","text":"Offline fixtures failure handling, identity checks aur import/approval boundaries verify karte hain. Woh installed Chrome, Google Flow billing, actual generated image quality ya complete real-world pipeline prove nahi karte. Historical desktop tests aur current managed-browser restrictions ko bhi alag rakha gaya hai."},
+        {"type":"h2","text":"Private GitHub workflow"},
+        {"type":"p","text":"Repository https://github.com/bilalsatti12/youtube.git aur branch dev/inside-the-pattern current source preservation ke liye authorized hain. Har development task par Git status inspect, existing changes preserve, relevant checks, intended source review, commit, push aur remote SHA match verify karna required hai. Main update aur history rewrite routine workflow ka hissa nahi hain."},
+        {"type":"p","text":"Application baseline reviewed for this report: 176dd57e39f36850c95579f4ce1243d4418eec03. Is commit mein exact visible reCAPTCHA warning guard, regression tests aur live-attempt audit hain. Us task par private remote SHA local HEAD se match verified tha. Is document ke source ka subsequent documentation commit alag Git history entry hoga."},
+        {"type":"p","text":"Secrets, .env, API keys, OAuth tokens, runtime SQLite, generated/imported media, private logs, dependencies aur local archives Git mein push nahi hote. Source-only GitHub runtime data aur artwork ka full disaster-recovery backup nahi hai. Off-device/cloud/external encrypted backup setup creator ke kehne par deferred hai."},
+        {"type":"source","text":"Records: S8, S12. Document outputs local deliverables hain; source-only report data aur builder Git mein preserve kiye ja sakte hain."}
+      ]
+    },
+    {
+      "heading":"12 Audit identities aur source records",
+      "blocks":[
+        {"type":"p","text":"Yeh identifiers current records ko trace karne ke liye hain. Pairing code, access token ya Google session is document mein include nahi hai. Exact frozen r2 prompt separate source record S8 mein preserved hai."},
+        {"type":"identities","items":[["Channel","UC9m5HVzYeXT0H03X_5MwYMw"],["Current proof","proof_b0bb471c-615e-4f83-9ef7-1a07cfb4deb7"],["Aru r1 Master","character_69984ea1-f48a-4b59-b2d3-423166245ad2"],["Aru r2 Master","character_685e4606-63c4-406b-bd03-883168e3bd6f"],["Current replacement","flowpilot_215e330b-15bd-41d7-9369-45b59bf45e1d"],["Old preserved cancelled job","flowpilot_1e414d7f-0be9-47c0-8af8-efb1915fd5f4"],["Original Flow project","bb698afe-8efc-4f71-99ff-fbb88b6b5cb5"],["R1 source SHA256","1965d18a22b64a3de3e5df34cc95e28c2d0a4362cda161f80ccae8295a16d388"],["Frozen prompt SHA256","76f1adf515254346c4824580baa3aab6a12a694e03af3fec0db94eff28e8864b"],["Current job contract hash","fca9f847d38e4108394af216a59a3b4ecac78e39c2e38c6e4c527e031da8b062"]]},
+        {"type":"h2","text":"Bunyadi internal sources"},
+        {"type":"sources","items":[["S1","docs/mind-decode-us-rebrand.md"],["S2","docs/inside-the-pattern-milestone-1.md and docs/inside-the-pattern-milestone-1.5.md"],["S3","reports/mind-decode-us/rebrand-verification.json"],["S4","docs/mind-decode-us-competitor-research.md and reports/mind-decode-us/competitor-reset-verification.json"],["S5","docs/mind-decode-us-visual-bible.md"],["S6","docs/mind-decode-us-visual-production.md and reports/mind-decode-us/milestone2-verification.json"],["S7","docs/flowpilot-integration.md"],["S8","reports/mind-decode-us/aru-r2-flowpilot-character-reference.md and aru-r2-front-prompt.md"],["S9","index.js and utils/visual-production-service.js"],["S10","docs/features.md with current canonical safety rules"],["S11","reports/mind-decode-us/aru-reference-comparison-plan.md and docs/character-master-efficiency-proposal.md"],["S12","AGENTS.md and CONTRIBUTING.md"]]},
+        {"type":"p","text":"Snapshot current health aur local read-only APIs se cross-check hui. Historical research numbers unke dated records ke mutabiq hain; live platform metrics ki aaj ki refresh ya complete audio/video review ka claim nahi hai."}
+      ]
+    }
+  ]
+}
