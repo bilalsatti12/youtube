@@ -12,7 +12,7 @@ const flowpilotLedgerSQL = name => {
     state TEXT NOT NULL, prompt_hash TEXT NOT NULL, contract_hash TEXT NOT NULL,
     pair_id TEXT, contract TEXT NOT NULL, reference_files TEXT NOT NULL DEFAULT '[]',
     extension_job_id TEXT, receipt TEXT NOT NULL DEFAULT '{}', result TEXT NOT NULL DEFAULT '{}',
-    last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    last_error TEXT, native_diagnostic TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
     CHECK ((target_kind='story_scene' AND production_id IS NOT NULL AND scene_id IS NOT NULL AND scene_revision IS NOT NULL AND scene_revision>=1 AND master_id IS NULL AND master_revision IS NULL AND reference_slot IS NULL)
       OR (target_kind='character_reference' AND production_id IS NULL AND scene_id IS NULL AND scene_revision IS NULL AND master_id IS NOT NULL AND master_revision IS NOT NULL AND master_revision>=1 AND reference_slot IS NOT NULL AND reference_slot='front')),
     FOREIGN KEY(production_id) REFERENCES productions(id),
@@ -710,7 +710,7 @@ class Database {
       await this.executeQuery('BEGIN IMMEDIATE TRANSACTION');
       try {
         await this.executeQuery(flowpilotLedgerSQL('flowpilot_jobs_migration'));
-        const common='id,production_id,scene_id,state,scene_revision,prompt_hash,contract_hash,pair_id,contract,reference_files,extension_job_id,receipt,result,last_error,created_at,updated_at';
+        const common='id,production_id,scene_id,state,scene_revision,prompt_hash,contract_hash,pair_id,contract,reference_files,extension_job_id,receipt,result,last_error,created_at,updated_at'+(columns.some(column=>column.name==='native_diagnostic')?',native_diagnostic':'');
         const typed=columns.some(column=>column.name==='target_kind');
         await this.executeQuery(`INSERT INTO flowpilot_jobs_migration (${common},target_kind,master_id,master_revision,reference_slot) SELECT ${common},${typed?'target_kind,master_id,master_revision,reference_slot':"'story_scene',NULL,NULL,NULL"} FROM flowpilot_jobs`);
         await this.executeQuery('DROP TABLE flowpilot_jobs');
@@ -719,6 +719,8 @@ class Database {
         await this.executeQuery('COMMIT');
       } catch(error) {await this.executeQuery('ROLLBACK').catch(()=>{});throw error;}
     }
+    const migratedColumns=await this.getAllRows('PRAGMA table_info(flowpilot_jobs)');
+    if(!migratedColumns.some(column=>column.name==='native_diagnostic'))await this.executeQuery('ALTER TABLE flowpilot_jobs ADD COLUMN native_diagnostic TEXT');
     await this.executeQuery('CREATE UNIQUE INDEX IF NOT EXISTS flowpilot_one_active_job ON flowpilot_jobs ((1)) WHERE state IN (\'queued\',\'received\',\'running\',\'completed\',\'needs_review\',\'importing\')');
   }
 

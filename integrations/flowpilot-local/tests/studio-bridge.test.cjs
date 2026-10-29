@@ -73,3 +73,27 @@ test('a lost result acknowledgement recovers imported-pending-review from server
 test('pre-submission guard revalidates an already queued job and blocks cancellation without replay',async()=>{
   const h=await harness();await h.bridge.poll();await h.bridge.generate('job_fixture_1');const job=h.state.jobs[0];assert.equal(await h.bridge.validateSubmission(job),true);h.setContract(null);await assert.rejects(h.bridge.validateSubmission(job),/revalidated immediately before/);assert.equal(h.storage[S.JOBS].job_fixture_1.blocked,true);assert.equal(h.enqueues,1);await assert.rejects(h.bridge.generate('job_fixture_1'),/requirements need review/);assert.equal(h.enqueues,1);
 });
+
+test('sync forwards the exact safe native timeout instead of generic review without replaying the attempt',async()=>{
+  const h=await harness();await h.bridge.poll();await h.bridge.generate('job_fixture_1');
+  const job=h.state.jobs[0],reason='Generation monitoring timed out. Check Flow; the tool will not submit it again automatically.';
+  job.status='needs_review';job.error=reason;job.submittedAt=2000;job.results=[];
+  h.state.logs=[{jobId:job.id,at:2001,message:`Submitted ${job.title}; monitoring the new result.`},{jobId:job.id,at:1202084,message:reason}];
+  const before=JSON.stringify(job),attempted=h.storage[S.JOBS].job_fixture_1.attemptedAt;
+  const summary=await h.bridge.sync(),payload=JSON.parse(h.requests.at(-1).init.body);
+  assert.equal(summary.lastError,reason);assert.equal(payload.error,reason);assert.equal(payload.nativeDiagnostic.error.code,'generation_monitor_timeout');
+  assert.equal(payload.nativeDiagnostic.lastKnownStage,'monitoring_completion');assert.equal(payload.nativeDiagnostic.resultCount,0);
+  assert.equal(payload.nativeDiagnostic.receiptAvailable,false);assert.equal(payload.nativeDiagnostic.submissionOutcome,'unconfirmed');
+  assert.equal(JSON.stringify(job),before);assert.equal(h.storage[S.JOBS].job_fixture_1.attemptedAt,attempted);
+  assert.equal(h.enqueues,1);assert.equal(h.ticks,1);assert.equal(summary.canGenerate,false);assert.equal(summary.canImport,false);
+  await h.bridge.sync();assert.equal(h.enqueues,1);assert.equal(h.ticks,1);
+});
+
+test('sync redacts unknown native free text and distinguishes cached from current verified receipt',async()=>{
+  const h=await harness();await h.bridge.poll();await h.bridge.generate('job_fixture_1');
+  const job=h.state.jobs[0];job.status='needs_review';job.error='Cookie: short-secret; https://private.invalid/?sig=secret';job.results=[];
+  h.storage[S.JOBS].job_fixture_1.receipt={downloadId:10,filename:'studio_job_fixture_1.png'};
+  await h.bridge.sync();const payload=JSON.parse(h.requests.at(-1).init.body);
+  assert.equal(payload.nativeDiagnostic.error.code,'unrecognized_native_error');assert.equal(payload.nativeDiagnostic.receiptAvailable,false);assert.equal(payload.nativeDiagnostic.cachedReceiptPresent,true);
+  assert.doesNotMatch(JSON.stringify(payload),/short-secret|private.invalid|Cookie/);assert.equal(job.status,'needs_review');
+});

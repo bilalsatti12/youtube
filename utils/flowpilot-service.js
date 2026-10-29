@@ -3,6 +3,7 @@ const fs = require('fs/promises');
 const path = require('path');
 const sharp = require('sharp');
 const { MASTER_SLOTS } = require('./visual-proof-plan');
+const nativeDiagnostics = require('../integrations/flowpilot-local/extension/lib/diagnostic-export');
 
 const EXTENSION_VERSION = '1.3.1';
 const ADAPTER_VERSION = 1;
@@ -13,6 +14,24 @@ const ACTIVE_STATES = ['queued','received','running','completed','needs_review',
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const error = (message,status=409) => { throw Object.assign(new Error(message),{status}); };
 const equal = (a,b) => typeof a==='string' && typeof b==='string' && a.length===b.length && crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b));
+const NATIVE_STAGES = ['pending','preparing','prepared','committing','submitted','renaming','downloading','needs_review','complete','generated','skipped','missing','unknown'];
+const NATIVE_LAST_STAGES = ['pending','preparing','prepared','committing','monitoring_completion','renaming','downloading','generated','complete','unknown'];
+const DOWNLOAD_STAGES = ['not_started','in_progress','complete','interrupted','unknown'];
+function nativeDiagnostic(input,id,external) {
+  if(!input||typeof input!=='object'||Array.isArray(input)||input.version!==1||input.studioJobId!==id||input.nativeJobId!==external)error('Native diagnostics must match this exact Studio and FlowPilot job',400);
+  if(!input.error||typeof input.error!=='object'||Array.isArray(input.error)||typeof input.error.present!=='boolean'||typeof input.error.redacted!=='boolean'||!(input.error.code===null||typeof input.error.code==='string')||!(input.error.message===null||typeof input.error.message==='string'))error('Invalid sanitized native error shape',400);
+  if(!NATIVE_STAGES.includes(input.stage)||!NATIVE_LAST_STAGES.includes(input.lastKnownStage)||!DOWNLOAD_STAGES.includes(input.downloadStatus)||input.submissionOutcome!=='unconfirmed')error('Invalid native diagnostic stage or submission uncertainty',400);
+  for(const key of ['observedAt','submittedAt','completedAt','lastEventAt'])if(input[key]!==null&&(!Number.isSafeInteger(input[key])||input[key]<=0))error('Invalid native diagnostic timestamp',400);
+  if(input.resultCount!==null&&(!Number.isSafeInteger(input.resultCount)||input.resultCount<0))error('Invalid native diagnostic result count',400);
+  for(const key of ['nativeDownloadArmed','receiptAvailable','cachedReceiptPresent'])if(input[key]!==null&&typeof input[key]!=='boolean')error('Invalid native diagnostic download flag',400);
+  const safe=nativeDiagnostics.sanitizeNativeDiagnostic(input);
+  if(!safe||safe.studioJobId!==id||safe.nativeJobId!==external)error('Native diagnostics could not preserve this exact job binding',400);
+  return safe;
+}
+function readNativeDiagnostic(value) {
+  if(!value)return null;
+  try {return nativeDiagnostics.sanitizeNativeDiagnostic(typeof value==='string'?JSON.parse(value):value);}catch{return null;}
+}
 const CAPABILITIES = {
   prompts:'SUPPORTED',settings:'SUPPORTED',characterReferences:'SUPPORTED',previousSceneReferences:'PARTIALLY_SUPPORTED',
   multipleImages:'SUPPORTED',completionDetection:'SUPPORTED',nativeDownloads:'SUPPORTED',durableQueue:'SUPPORTED',boundedFailureHandling:'SUPPORTED',
@@ -225,8 +244,15 @@ class FlowPilotService {
       resultAction:'After actual completion and native download, select this exact job downloaded image in FlowPilot. Import stays pending all 14 personal visual QC checks and creator approval.',
       liveProof:'UNVERIFIED',trustedInput:'Keep disabled; installed setting is not verified by this preview.'};
   }
-  parse(row) {if(!row)return null;return {...row,contract:JSON.parse(row.contract),referenceFiles:JSON.parse(row.reference_files),receipt:JSON.parse(row.receipt),result:JSON.parse(row.result)};}
-  publicJob(job) {return {id:job.id,targetKind:job.target_kind||'story_scene',target:job.target_kind==='character_reference'?job.contract.target:null,productionId:job.production_id,sceneId:job.scene_id,state:job.state,sceneRevision:job.scene_revision,contractHash:job.contract_hash,extensionJobId:job.extension_job_id,contract:job.contract,receipt:job.receipt,result:job.result,lastError:job.last_error,updatedAt:job.updated_at};}
+  parse(row) {
+    if(!row)return null;
+    const diagnostic=readNativeDiagnostic(row.native_diagnostic);
+    return {...row,contract:JSON.parse(row.contract),referenceFiles:JSON.parse(row.reference_files),receipt:JSON.parse(row.receipt),result:JSON.parse(row.result),nativeDiagnostic:diagnostic?.studioJobId===row.id&&diagnostic.nativeJobId===row.extension_job_id?diagnostic:null};
+  }
+  publicJob(job) {
+    const displayError=job.nativeDiagnostic?.error?.present?job.nativeDiagnostic.error:nativeDiagnostics.sanitizeError(job.last_error);
+    return {id:job.id,targetKind:job.target_kind||'story_scene',target:job.target_kind==='character_reference'?job.contract.target:null,productionId:job.production_id,sceneId:job.scene_id,state:job.state,sceneRevision:job.scene_revision,contractHash:job.contract_hash,extensionJobId:job.extension_job_id,contract:job.contract,receipt:job.receipt,result:job.result,nativeDiagnostic:job.nativeDiagnostic||null,lastError:displayError.present?displayError.message:null,updatedAt:job.updated_at};
+  }
   async getJob(id) {const row=await this.db.getRow('SELECT * FROM flowpilot_jobs WHERE id=?',[id]);if(!row)error('FlowPilot job not found',404);return this.parse(row);}
   async target(productionId,sceneId) {
     const bundle=await this.scenes.getEditableBundle(productionId),scene=bundle.scenes.find(item=>item.id===sceneId);
@@ -337,7 +363,7 @@ class FlowPilotService {
     return this.locked(async()=>{
       const latest=await this.currentPair(pair),job=await this.getJob(id),external=this.identity(job,pair,input);
       const empty=value=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===0;
-      const allowedErrors=['The job was reserved but preparation acknowledgement is uncertain. Inspect the existing queue; do not generate it again.','Inspect this job in the FlowPilot queue and connected Flow tab. No automatic generation retry is allowed.'];
+      const allowedErrors=['The job was reserved but preparation acknowledgement is uncertain. Inspect the existing queue; do not generate it again.','The scene was queued but Flow did not acknowledge preparation. Inspect the queue before continuing.','Inspect this job in the FlowPilot queue and connected Flow tab. No automatic generation retry is allowed.'];
       if(job.target_kind!=='character_reference'||job.state!=='needs_review'||!job.extension_job_id||job.extension_job_id!==external||!empty(job.receipt)||!empty(job.result)||!allowedErrors.includes(job.last_error))error('Only the existing reserved character job paused before preparation can continue.');
       if(!Number.isFinite(Date.parse(job.contract.createdAt))||proof.reservedAttemptAt<Date.parse(job.contract.createdAt))error('The reserved attempt predates the intact request creation. Inspect its existing history.');
       if(!(await this.status()).connected||!this.supportedKinds(latest).includes('character_reference'))error('Refresh the same paired character-capable extension before reviewing existing preparation.');
@@ -398,8 +424,14 @@ class FlowPilotService {
         if(!Number.isSafeInteger(input.receipt.downloadId)||input.receipt.downloadId<0 || name!==path.basename(name) || /[\\/]/.test(name) || name.length>240 || !filenamePattern.test(name))error('An exact image download receipt for this job is required',400);
         receipt={downloadId:input.receipt.downloadId,filename:name,size:Number(input.receipt.size)>0?Number(input.receipt.size):null};
       }
-      const message=String(input.error||'').slice(0,700).replace(/https?:\/\/\S+|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[redacted]').replace(/[a-zA-Z0-9_-]{40,}/g,'[redacted]');
-      await this.db.executeQuery('UPDATE flowpilot_jobs SET state=?,extension_job_id=?,receipt=?,last_error=?,updated_at=? WHERE id=?',[input.status,external,JSON.stringify(receipt),message||null,this.now(),id]);
+      let diagnostic=job.nativeDiagnostic;
+      if(Object.prototype.hasOwnProperty.call(input,'nativeDiagnostic')) {
+        const received=nativeDiagnostic(input.nativeDiagnostic,id,external);
+        // A generic refresh must not replace the exact earlier native failure.
+        diagnostic=diagnostic?.error?.present&&(!received.error.present||['studio_generic_review','unrecognized_native_error'].includes(received.error.code))?{...received,error:diagnostic.error}:received;
+      }
+      const message=diagnostic?.error?.present?diagnostic.error.message:String(input.error||'').slice(0,700).replace(/https?:\/\/\S+|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[redacted]').replace(/[a-zA-Z0-9_-]{40,}/g,'[redacted]');
+      await this.db.executeQuery('UPDATE flowpilot_jobs SET state=?,extension_job_id=?,receipt=?,last_error=?,native_diagnostic=?,updated_at=? WHERE id=?',[input.status,external,JSON.stringify(receipt),message||null,diagnostic?JSON.stringify(diagnostic):null,this.now(),id]);
       return this.publicJob(await this.getJob(id));
     });
   }

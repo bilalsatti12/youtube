@@ -91,3 +91,35 @@ test('browser module loads without Chrome, network, storage or queue mutation de
   const context=vm.createContext({});vm.runInContext(script,context,{filename:'diagnostic-export.js'});
   assert.equal(context.FlowDiagnosticExport.UI_BUILD,D.UI_BUILD);assert.equal(context.FlowDiagnosticExport.queue({jobs:[],logs:[]},{},4000).jobs.length,0);
 });
+
+test('status diagnostics preserve the native timeout, last stage and scoped timestamps without mutating the queue',()=>{
+  const f=fixture(),before=JSON.stringify(f);freeze(f);
+  const out=D.nativeDiagnostic(f.state,{...f.context,verifiedReceipt:null},4000);
+  assert.equal(out.studioJobId,jobId);assert.equal(out.nativeJobId,nativeId);
+  assert.equal(out.error.code,'generation_monitor_timeout');assert.equal(out.error.message,timeout);
+  assert.equal(out.stage,'needs_review');assert.equal(out.lastKnownStage,'monitoring_completion');
+  assert.equal(out.submittedAt,2000);assert.equal(out.lastEventAt,3000);assert.equal(out.completedAt,null);
+  assert.equal(out.resultCount,0);assert.equal(out.nativeDownloadArmed,false);assert.equal(out.downloadStatus,'not_started');
+  assert.equal(out.receiptAvailable,false);assert.equal(out.cachedReceiptPresent,false);assert.equal(out.submissionOutcome,'unconfirmed');
+  assert.equal(JSON.stringify(f),before);
+});
+
+test('status diagnostic privacy canonicalizes known codes and never treats a cached receipt as verified',()=>{
+  const f=fixture();f.context.record.receipt={downloadId:9,filename:'secret'};
+  f.job.error='Cookie: private; Authorization: Bearer secret https://private.invalid/?sig=secret';
+  const out=D.nativeDiagnostic(f.state,f.context,4000);
+  assert.equal(out.error.redacted,true);assert.equal(out.receiptAvailable,null);assert.equal(out.cachedReceiptPresent,true);
+  const forged=D.sanitizeNativeDiagnostic({...out,error:{present:true,code:'generation_monitor_timeout',message:'private',redacted:false},cookies:'private'});
+  assert.equal(forged.error.message,timeout);assert.equal(JSON.stringify([out,forged]).includes('private'),false);
+  assert.equal(D.sanitizeNativeDiagnostic({...out,studioJobId:'Bearer secret'}),null);
+});
+
+test('missing or ambiguous native records remain unknown and cannot replace a previous exact error',()=>{
+  const f=fixture();f.context.record.nativeDiagnostic=D.nativeDiagnostic(f.state,f.context,4000);
+  f.job.error=generic;
+  assert.equal(D.nativeDiagnostic(f.state,f.context,5000).error.code,'generation_monitor_timeout');
+  f.state.jobs=f.state.jobs.filter(job=>job.id!==nativeId);
+  const missing=D.nativeDiagnostic(f.state,f.context,5000);assert.equal(missing.stage,'missing');assert.equal(missing.resultCount,null);assert.equal(missing.receiptAvailable,null);
+  f.state.jobs.push({...f.job},{...f.job});assert.equal(D.nativeDiagnostic(f.state,f.context,5000),null);
+  f.state.jobs=[{...f.job,studio:{...f.job.studio,contractHash:'f'.repeat(64)}}];assert.equal(D.nativeDiagnostic(f.state,f.context,5000),null);
+});

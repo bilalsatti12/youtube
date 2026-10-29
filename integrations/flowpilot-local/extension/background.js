@@ -1,6 +1,6 @@
 /* global importScripts, FlowCore, chrome, FlowAssets, HTMLInputElement, atob, DataTransfer, File, Event, FlowDownloadTap, crypto, FlowAgent, FlowStudio, FlowStudioBridge */
 "use strict";
-importScripts("lib/core.js", "lib/assets.js", "lib/agent.js", "lib/download-tap.js", "lib/studio.js");
+importScripts("lib/core.js", "lib/assets.js", "lib/agent.js", "lib/download-tap.js", "lib/studio.js", "lib/diagnostic-export.js");
 const C = FlowCore;
 let state, serial = Promise.resolve(), ticking = false, pauseRequested = false;
 const boot = (async()=>{

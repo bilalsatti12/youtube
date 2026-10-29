@@ -37,6 +37,7 @@ class SystemTest {
       { name: 'Character Master Creator Review', test: () => require('./scripts/tests/character-master-review').characterMasterReviewTests() },
       { name: 'Character Front Revision Plan', test: () => require('./scripts/tests/character-front-plan').characterFrontPlanTests() },
       { name: 'FlowPilot Local Integration', test: () => require('./scripts/tests/flowpilot-integration').flowpilotIntegrationTests() },
+      { name: 'FlowPilot Native Error Preservation', test: () => require('./scripts/tests/flowpilot-native-error').flowpilotNativeErrorTests() },
       { name: 'FlowPilot Character Reference Jobs', test: () => require('./scripts/tests/flowpilot-character-reference').flowpilotCharacterReferenceTests() },
       { name: 'FlowPilot Existing Connection Recovery', test: () => require('./scripts/tests/flowpilot-connection-recovery').flowpilotConnectionRecoveryTests() },
       { name: 'Character Reference UI Safety', test: () => require('./scripts/tests/character-reference-ui').characterReferenceUITests() },
