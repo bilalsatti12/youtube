@@ -62,7 +62,7 @@ async function flowpilotCharacterReferenceTests(){
     const protect=(req,res,next)=>req.get('x-offline-creator')==='fixture'?next():res.status(401).json({error:'Creator authentication required'});
     const service=registerFlowPilotAPI({app,db,scenes,refreshContentReview:async()=>{sceneRefreshes++;throw Error('Character result must not refresh a story scene');}},protect);service.clock=()=>now;await service.recovery;
     server=await new Promise(resolve=>{const listener=app.listen(0,'127.0.0.1',()=>resolve(listener));});const base=`http://127.0.0.1:${server.address().port}`;
-    const origin=`chrome-extension://${'a'.repeat(32)}`,version={version:'1.3.1',adapterVersion:1},features={...version,adapterBuild:'aru-r2-renewal-2026-10-29',supportedTargetKinds:['story_scene','character_reference']};
+    const origin=`chrome-extension://${'a'.repeat(32)}`,version={version:'1.3.1',adapterVersion:1},features={...version,adapterBuild:'aru-r2-recovery-2026-10-29',supportedTargetKinds:['story_scene','character_reference']};
     const challenge=await service.pairingCode(),connection=await service.pair({...version,code:challenge.code},origin),pair=await service.authenticate(connection.token,origin);
     const route=`/api/flowpilot/local/masters/${master.id}/front`;
     assert.equal((await fetch(base+route+'/readiness')).status,401);

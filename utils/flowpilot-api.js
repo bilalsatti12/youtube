@@ -12,7 +12,7 @@ function registerFlowPilotAPI(studio,protect) {
   studio.app.use(bridge,async(req,res,next)=>{
     const origin=req.get('origin');
     if(!/^chrome-extension:\/\/[a-p]{32}$/.test(origin||''))return res.status(403).json({error:'Only the paired Chrome extension may use the bridge'});
-    const pairing=req.path==='/pair';
+    const pairing=req.path==='/pair',restoring=['/restore-preview','/restore-connection'].includes(req.path);
     if(!pairing && (await service.pairing())?.origin!==origin)return res.status(403).json({error:'Extension origin is not paired'});
     res.set('Access-Control-Allow-Origin',origin);res.vary('Origin');
     if(req.method==='OPTIONS') {
@@ -20,7 +20,7 @@ function registerFlowPilotAPI(studio,protect) {
       res.set('Access-Control-Allow-Headers','Authorization, Content-Type, x-production-id, x-scene-id, x-target-kind, x-master-id, x-master-revision, x-reference-slot, x-contract-hash, x-extension-job-id, x-file-name, x-download-id');
       res.set('Access-Control-Allow-Private-Network','true');return res.status(204).end();
     }
-    if(pairing)return next();
+    if(pairing||restoring)return next();
     try {req.flowpilotPair=await service.authenticate(String(req.get('authorization')||'').replace(/^Bearer /,''),origin);return next();}
     catch(e){return res.status(e.status||401).json({error:e.message});}
   });
@@ -31,8 +31,11 @@ function registerFlowPilotAPI(studio,protect) {
   studio.app.get(root+'/local/productions/:productionId/scenes/:sceneId/readiness',protect,route(req=>service.readiness(req.params.productionId,req.params.sceneId)));
   studio.app.post(root+'/local/productions/:productionId/scenes/:sceneId/prepare',protect,route(req=>service.prepare(req.params.productionId,req.params.sceneId,req.body)));
   studio.app.post(root+'/local/jobs/:id/authorize',protect,route(req=>service.authorize(req.params.id,req.body)));
+  studio.app.post(root+'/local/jobs/:id/connection-recovery-code',protect,route(req=>service.connectionRecoveryCode(req.params.id,req.body)));
   studio.app.post(root+'/local/jobs/:id/cancel',protect,route(req=>service.cancel(req.params.id,req.body)));
   studio.app.post(bridge+'/pair',route(req=>service.pair(req.body,req.get('origin'))));
+  studio.app.post(bridge+'/restore-preview',route(req=>service.restorePreview(req.body,req.get('origin'))));
+  studio.app.post(bridge+'/restore-connection',route(req=>service.restoreConnection(req.body,req.get('origin'))));
   studio.app.post(bridge+'/poll',route(req=>service.poll(req.flowpilotPair,req.body)));
   studio.app.post(bridge+'/jobs/:id/status',route(req=>service.updateStatus(req.flowpilotPair,req.params.id,req.body)));
   studio.app.post(bridge+'/jobs/:id/renew-authorization',route(req=>service.renewAuthorization(req.flowpilotPair,req.params.id,req.body)));
