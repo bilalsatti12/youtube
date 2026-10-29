@@ -85,3 +85,13 @@ They remain **draft prompts, not images**. The proof retains its original Master
 - No live FlowPilot upload/submission/completion/download/import chain or final video quality is claimed. No new image exists to compare visually against r1.
 
 Intended verified source, tests, safe prompts and documentation are committed and pushed only to the private development branch; the completion message records the resulting SHA and remote match. SQLite, generated/imported media, browser state, credentials, private logs and local verification artifacts remain excluded. Main and the public upstream are unchanged. Off-device backup remains deferred.
+
+## Live follow-up — 29 October 2026
+
+This follow-up supersedes the historical installed-readiness and non-authorized-job statements above. The creator confirmed the exact unpacked source folder, and the authenticated heartbeat advertised both `story_scene` and `character_reference`. Chrome's loaded-folder UI was not independently inspected.
+
+Google Flow project `bb698afe-8efc-4f71-99ff-fbb88b6b5cb5` visibly showed Nano Banana 2.1, Image, 16:9, x1 and expected 0 credits; actual billing was not independently verified. The creator specifically authorized the existing front job and pressed its generation button once. The extension then reported “Studio reference transfer was refused. Refresh the scene authorization.” The job remained `received`, with empty receipt/result and no observed submission or r2 artwork. Its frozen prompt, actual r1 source and target hashes remain intact.
+
+Commit `b7596c418ec4b669034b35bf9b013910f0bf5894` changes only reference-byte transport to an origin-bound JSON POST, retains strict paired-origin/token checks and adds regression coverage; 61 system suites and 80 extension tests passed, with clean lint. Missing Origin on the earlier GET is a hypothesis, not an observed request-header trace. The updated Studio server was directly restarted in Setup Mode at 06:06 UTC, and its fresh uptime was verified. Pairing persisted. The latest heartbeat remains 05:45 UTC, so neither a fresh connection nor the installed transport fix is yet proven.
+
+The settings review at 05:42:39 UTC has expired. The current code has no safe renewal action for an already-received contract; refreshing the panel alone cannot renew it. No timestamps, job state, attempt markers or hashes were manually rewritten, and no duplicate job or retry was created. The saved browser policy still denies Studio UI access even after renewed creator instruction. Live transfer, generation, native download and receipt-bound import remain blocked and unverified. Original r1, the empty proposed r2, the nine-reference approval gate and the seven-scene, 54-second proof remain preserved.
