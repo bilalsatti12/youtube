@@ -50,7 +50,6 @@
   action("newProject",async()=>{notice("Creating a Flow project…");await api("CREATE_PROJECT");await refresh();await tabs();notice("New project created and connected.");});
   action("start",async()=>{await api("START");await refresh();});action("pause",async()=>{agentRunning=false;await api("PAUSE");await refresh();});
   action("preview",async()=>{await api("PREVIEW");await refresh();notice("Check the prepared scene in Flow. Start / resume submits it when ready.");});
-  action("exportQueue",async()=>downloadJSON(await api("EXPORT"),"flowpilot-queue.json"));action("exportLog",async()=>downloadJSON(await api("EXPORT_LOG"),"flowpilot-activity.json"));
   action("clearFinished",async()=>{await api("CLEAR_FINISHED");await refresh();});
   $("jobList").addEventListener("click",async e=>{
     const b=e.target.closest("button[data-job]");if(!b)return;
