@@ -143,6 +143,7 @@
         const existing=await current();
         if(existing.contract?.id!==contract.id&&existing.record&&!existing.record.imported&&existing.record.attemptedAt&&!['complete','generated','skipped'].includes(existing.job?.status))throw Error("Resolve the current Studio scene before receiving another one.");
         const records=existing.records,record=records[contract.id];
+        if(contract.target?.kind==="character_reference"&&!record&&(result.jobState!=="queued"||getState().jobs.some(item=>item.id===`studio_${contract.id}`)))throw Error("Saved character job history is missing. Receiving this request cannot recreate an unused attempt record or reset an existing native queue entry.");
         if(record&&(record.contractHash!==contract.contractHash||record.pairId!==contract.pairId))throw Error("A Studio job identity was reused with different content. Generation is blocked.");
         if(record?.renewalPending||record?.recoveryPending)return S.panelSummary(auth,existing.contract,record,existing.job);
         if(record&&existing.contract?.id===contract.id){
