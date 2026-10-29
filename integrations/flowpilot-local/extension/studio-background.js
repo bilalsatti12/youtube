@@ -26,6 +26,18 @@
       const auth=await load(S.CONNECTION),contract=await load(S.PENDING),records=await load(S.JOBS)||{},record=contract&&records[contract.id],job=record&&getState().jobs.find(item=>item.id===record.extensionJobId);
       return {auth,contract,records,record,job};
     }
+    async function localDiagnostics(){
+      const auth=await load(S.CONNECTION),pending=await load(S.PENDING),saved=await load(S.JOBS),native=getState()?.jobs;
+      const object=value=>!!value&&typeof value==="object"&&!Array.isArray(value),validStore=object(saved),entries=validStore?Object.entries(saved):[];
+      const records=entries.sort((a,b)=>(Number(b[1]?.receivedAt)||0)-(Number(a[1]?.receivedAt)||0)).slice(0,10).map(([key,value])=>{
+        const record=object(value)?value:{},samePending=S.id(key)&&pending?.id===key;
+        return {jobId:S.id(key)?key:null,recordValid:object(value),pairIdPrefix:S.id(record.pairId)?record.pairId.slice(0,12):null,contractHashPrefix:S.hash(record.contractHash)?record.contractHash.slice(0,12):null,extensionJobId:S.id(record.extensionJobId)?record.extensionJobId:null,
+          explicitAttempt:record.attemptedAt===null?"never_attempted":typeof record.attemptedAt==="number"&&Number.isFinite(record.attemptedAt)&&record.attemptedAt>0?"attempted":"missing_or_invalid",imported:typeof record.imported==="boolean"?record.imported:null,blocked:!!record.blocked,hasReceipt:!!record.receipt,hasError:!!record.lastError,renewalUncertain:record.renewalPending!==undefined,recoveryUncertain:record.recoveryPending!==undefined,
+          matchingNativeQueueEntries:Array.isArray(native)&&S.id(record.extensionJobId)?native.filter(job=>job?.id===record.extensionJobId).length:null,
+          matchesConnectionPair:S.id(auth?.pairId)?S.id(record.pairId)&&record.pairId===auth.pairId:null,matchesPendingPair:samePending?S.id(record.pairId)&&S.id(pending.pairId)&&record.pairId===pending.pairId:null,matchesPendingHash:samePending?S.hash(record.contractHash)&&S.hash(pending.contractHash)&&record.contractHash===pending.contractHash:null};
+      });
+      return {connectionStored:auth!==undefined,pendingJobId:S.id(pending?.id)?pending.id:null,recordStorePresent:saved!==undefined,recordStoreValid:validStore,savedRecordCount:entries.length,truncated:entries.length>records.length,nativeQueueReadable:Array.isArray(native),records};
+    }
     async function reviewedTarget(record,projectId=record?.recoveryFlowProjectId){
       const tab=await assertTarget();
       if(projectId!==undefined&&(typeof projectId!=="string"||core.projectID(tab?.url)!==projectId))throw Error("Return to the original creator-authorized Flow project before continuing this front job.");
@@ -240,7 +252,7 @@
       record.imported=true;record.importedAt=Date.now();record.lastError=null;record.receipt=verified;await store(S.JOBS,records);return {imported:true,pendingReview:true};
     }
     async function disconnect(){await chrome.storage.local.remove([S.CONNECTION,S.PENDING]);return S.panelSummary(null,null,null,null);}
-    return {pair,restoreConnection,poll,sync,renewAuthorization,generate,validateSubmission,importResult,disconnect,current};
+    return {pair,restoreConnection,poll,sync,localDiagnostics,renewAuthorization,generate,validateSubmission,importResult,disconnect,current};
   }
   function install(dependencies){
     const bridge=create(dependencies),{chrome,locked}=dependencies;
@@ -248,7 +260,7 @@
       if(!String(message?.type||"").startsWith("STUDIO_"))return;
       let allowed=false;try{const url=new URL(sender.url);allowed=sender.id===chrome.runtime.id&&!sender.tab&&url.protocol==="chrome-extension:"&&url.hostname===chrome.runtime.id&&url.pathname==="/panel.html";}catch{/* Reject absent or unrelated sender URLs. */}
       if(!allowed){respond({ok:false,error:"Studio operations require FlowPilot's own panel."});return;}
-      const handlers={STUDIO_PAIR:()=>bridge.pair(message.code),STUDIO_RESTORE_CONNECTION:()=>bridge.restoreConnection(message.code),STUDIO_POLL:()=>bridge.poll(),STUDIO_STATUS:()=>bridge.sync(),STUDIO_RENEW_AUTHORIZATION:()=>bridge.renewAuthorization(message),STUDIO_GENERATE:()=>bridge.generate(message.studioJobId),STUDIO_IMPORT:()=>bridge.importResult(message),STUDIO_DISCONNECT:()=>bridge.disconnect()};
+      const handlers={STUDIO_PAIR:()=>bridge.pair(message.code),STUDIO_RESTORE_CONNECTION:()=>bridge.restoreConnection(message.code),STUDIO_POLL:()=>bridge.poll(),STUDIO_STATUS:()=>bridge.sync(),STUDIO_LOCAL_DIAGNOSTICS:()=>bridge.localDiagnostics(),STUDIO_RENEW_AUTHORIZATION:()=>bridge.renewAuthorization(message),STUDIO_GENERATE:()=>bridge.generate(message.studioJobId),STUDIO_IMPORT:()=>bridge.importResult(message),STUDIO_DISCONNECT:()=>bridge.disconnect()};
       if(!handlers[message.type]){respond({ok:false,error:"Unknown Studio operation."});return;}
       locked(handlers[message.type]).then(data=>respond({ok:true,data}),error=>respond({ok:false,error:String(error?.message||"Studio operation stopped; inspect the existing FlowPilot queue.").replace(/(?:https?|chrome-extension):\/\/\S+/g,"[endpoint]").replace(/Bearer\s+\S+/gi,"[redacted]").slice(0,350)}));return true;
     });return bridge;
