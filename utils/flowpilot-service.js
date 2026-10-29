@@ -6,6 +6,8 @@ const { MASTER_SLOTS } = require('./visual-proof-plan');
 
 const EXTENSION_VERSION = '1.3.1';
 const ADAPTER_VERSION = 1;
+const TARGET_KINDS = ['story_scene','character_reference'];
+const SETTINGS_REVIEW_MAX_AGE = 15*60*1000;
 const ACTIVE_STATES = ['queued','received','running','completed','needs_review','importing'];
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const error = (message,status=409) => { throw Object.assign(new Error(message),{status}); };
@@ -51,8 +53,62 @@ class FlowPilotService {
     const connected=Boolean(pair && new Date(pair.expiresAt).getTime()>this.clock() && this.clock()-new Date(pair.lastSeenAt).getTime()<30000);
     const rows=await this.db.getAllRows('SELECT * FROM flowpilot_jobs ORDER BY created_at DESC LIMIT 30');
     return {connected,paired:Boolean(pair),extensionVersion:pair?.version||null,extensionOrigin:pair?.origin||null,lastSeenAt:pair?.lastSeenAt||null,
-      capabilities:CAPABILITIES,jobs:rows.map(row=>this.publicJob(this.parse(row))),manualResultSelection:true,
+      capabilities:{...CAPABILITIES,characterReferenceJobs:true},supportedTargetKinds:this.supportedKinds(pair),jobs:rows.map(row=>this.publicJob(this.parse(row))),manualResultSelection:true,
       limitation:'FlowPilot downloads through Chrome. Select that job’s downloaded image in its panel to transfer bytes; Studio never reads arbitrary local paths or Google sessions.'};
+  }
+  supportedKinds(pair) {return Array.isArray(pair?.supportedTargetKinds)?TARGET_KINDS.filter(kind=>pair.supportedTargetKinds.includes(kind)):['story_scene'];}
+  async characterParts(masterId) {
+    const proof=this.scenes.proofService(),plan=await proof.characterFrontPlan(masterId);
+    if(!plan.ready||!plan.source)error((plan.blockedReasons||['Character front reference is not ready']).join(' '));
+    const reference=await this.referenceFile('revision_source_front','Preserved r1 revision source (not approved canonical design)',{path:plan.source.path,sha256:plan.source.sha256});
+    return {plan,reference};
+  }
+  async characterReadiness(masterId) {
+    const plan=await this.scenes.proofService().characterFrontPlan(masterId),pair=await this.pairing();
+    const connected=Boolean(pair&&new Date(pair.expiresAt).getTime()>this.clock()&&this.clock()-new Date(pair.lastSeenAt).getTime()<30000);
+    const supportedTargetKinds=this.supportedKinds(pair),blockers=[...(plan.blockedReasons||[])];
+    if(plan.ready)try{await this.characterParts(masterId);}catch{blockers.push('The preserved revision-source reference failed its exact hash, decode, location or 8 MB size check.');}
+    if(!pair)blockers.push('Pair the adapted FlowPilot extension with Studio.');
+    else if(!connected)blockers.push('Open the extension Studio panel for a current heartbeat.');
+    if(!supportedTargetKinds.includes('character_reference'))blockers.push('Reload the updated adapted extension and refresh its Studio connection; the installed client has not advertised character-reference support.');
+    const active=await this.db.getRow("SELECT id,state FROM flowpilot_jobs WHERE state IN ('queued','received','running','completed','needs_review','importing') LIMIT 1");
+    if(active)blockers.push('Resolve the current active FlowPilot job. One job at a time.');
+    const rows=await this.db.getAllRows("SELECT * FROM flowpilot_jobs WHERE target_kind='character_reference' AND master_id=? AND reference_slot='front' ORDER BY created_at DESC LIMIT 10",[masterId]);
+    return {previewOnly:true,nonSpending:true,jobCreated:false,generationAuthorized:false,plan,connection:{paired:Boolean(pair),connected,extensionVersion:pair?.version||null,lastSeenAt:pair?.lastSeenAt||null,supportedTargetKinds},jobs:rows.map(row=>this.publicJob(this.parse(row))),
+      readyForPreparation:plan.ready&&!blockers.some(message=>/preserved revision-source/.test(message)),readyForAuthorization:!blockers.length,blockers:[...new Set(blockers)],
+      creditEstimate:{status:'unknown',model:null,expectedCredits:null,message:'Review the actual current Flow model and displayed one-image credit estimate. Preparing this request does not authorize or submit generation.'},checkedAt:this.now()};
+  }
+  async prepareCharacter(masterId,input={}) {
+    if(input.requirementsApproved!==true||input.rightsConfirmed!==true)error('Review the exact front revision prompt and preserved reference rights first',400);
+    return this.locked(async()=>{
+      const {plan,reference}=await this.characterParts(masterId);
+      if(input.targetSnapshotHash!==plan.targetSnapshotHash||input.promptSha256!==plan.promptSha256||input.sourceSha256!==plan.source.sha256)error('Character revision, prompt or reference changed. Refresh the front plan before preparation.');
+      const existing=await this.db.getRow("SELECT * FROM flowpilot_jobs WHERE target_kind='character_reference' AND master_id=? AND master_revision=? AND reference_slot='front' AND state='prepared' ORDER BY created_at LIMIT 1",[masterId,plan.revision]);
+      if(existing){const job=this.parse(existing);await this.revalidate(job);return this.publicJob(job);}
+      const id=`flowpilot_${crypto.randomUUID()}`,target={kind:'character_reference',masterId,masterRevision:plan.revision,slot:'front'};
+      const contract={version:2,id,target,targetSnapshotHash:plan.targetSnapshotHash,revisionSource:{masterId:plan.source.masterId,masterRevision:plan.source.revision,slot:'front',sha256:reference.sha256},
+        prompt:plan.prompt,promptSha256:plan.promptSha256,pairId:null,mode:'Image',ratio:'16:9',outputs:1,model:'',downloadName:`mdus-${id}`,
+        fields:{label:`Aru r${plan.revision} front revision`,requirement:'character_front_revision',characterRef:'Preserved prior design supplied for refinement; not an approved canonical Master.'},
+        references:[{...Object.fromEntries(Object.entries(reference).filter(([key])=>key!=='path')),url:`/api/flowpilot/bridge/jobs/${id}/references/${reference.id}`}],
+        authorization:{generation:false,rightsConfirmed:true,requirementsApproved:true},createdAt:this.now()};
+      const contractHash=hash(JSON.stringify(contract));contract.contractHash=contractHash;
+      await this.db.executeQuery("INSERT INTO flowpilot_jobs (id,target_kind,master_id,master_revision,reference_slot,state,prompt_hash,contract_hash,contract,reference_files,created_at,updated_at) VALUES (?,'character_reference',?,?,'front','prepared',?,?,?,?,?,?)",
+        [id,masterId,plan.revision,plan.promptSha256,contractHash,JSON.stringify(contract),JSON.stringify([reference]),this.now(),this.now()]);
+      return this.publicJob(await this.getJob(id));
+    });
+  }
+  settingsReview(input,at=this.now()) {
+    if(input?.confirmed!==true||typeof input.model!=='string'||!input.model.trim()||input.model.trim().length>120||typeof input.expectedCredits!=='number'||!Number.isFinite(input.expectedCredits)||input.expectedCredits<0)error('Personally review the actual Flow model and finite displayed expected credits before authorizing this character image',400);
+    if(input.reviewedAt!==undefined) {
+      const age=this.clock()-new Date(input.reviewedAt).getTime();
+      if(!Number.isFinite(age)||age< -30000||age>SETTINGS_REVIEW_MAX_AGE)error('The Flow settings and credit estimate review expired. Inspect the current settings again.');
+    }
+    return {model:input.model.trim(),expectedCredits:input.expectedCredits,confirmed:true,reviewedAt:at};
+  }
+  assertFreshSettings(job) {
+    const review=job.contract.authorization?.settingsReview;
+    this.settingsReview(review,review?.reviewedAt);
+    if(review.model!==job.contract.model)error('The reviewed Flow model changed. Prepare and authorize a fresh character request.');
   }
   referencePlan(bundle,scene) {
     const flow=scene.flowMetadata||{},masterId=flow.characterMasterId||bundle.assets?.visualProof?.characterMasterId;
@@ -112,7 +168,7 @@ class FlowPilotService {
       liveProof:'UNVERIFIED',trustedInput:'Keep disabled; installed setting is not verified by this preview.'};
   }
   parse(row) {if(!row)return null;return {...row,contract:JSON.parse(row.contract),referenceFiles:JSON.parse(row.reference_files),receipt:JSON.parse(row.receipt),result:JSON.parse(row.result)};}
-  publicJob(job) {return {id:job.id,productionId:job.production_id,sceneId:job.scene_id,state:job.state,sceneRevision:job.scene_revision,contractHash:job.contract_hash,extensionJobId:job.extension_job_id,contract:job.contract,receipt:job.receipt,result:job.result,lastError:job.last_error,updatedAt:job.updated_at};}
+  publicJob(job) {return {id:job.id,targetKind:job.target_kind||'story_scene',target:job.target_kind==='character_reference'?job.contract.target:null,productionId:job.production_id,sceneId:job.scene_id,state:job.state,sceneRevision:job.scene_revision,contractHash:job.contract_hash,extensionJobId:job.extension_job_id,contract:job.contract,receipt:job.receipt,result:job.result,lastError:job.last_error,updatedAt:job.updated_at};}
   async getJob(id) {const row=await this.db.getRow('SELECT * FROM flowpilot_jobs WHERE id=?',[id]);if(!row)error('FlowPilot job not found',404);return this.parse(row);}
   async target(productionId,sceneId) {
     const bundle=await this.scenes.getEditableBundle(productionId),scene=bundle.scenes.find(item=>item.id===sceneId);
@@ -164,6 +220,11 @@ class FlowPilotService {
     });
   }
   async revalidate(job) {
+    if(job.target_kind==='character_reference') {
+      const {plan,reference}=await this.characterParts(job.master_id),target=job.contract.target,source=job.contract.revisionSource;
+      if(target?.kind!=='character_reference'||target.masterId!==job.master_id||target.masterRevision!==job.master_revision||target.slot!==job.reference_slot||plan.revision!==job.master_revision||plan.targetSnapshotHash!==job.contract.targetSnapshotHash||plan.promptSha256!==job.prompt_hash||plan.prompt!==job.contract.prompt||plan.source.masterId!==source?.masterId||plan.source.revision!==source?.masterRevision||reference.sha256!==source?.sha256||job.referenceFiles.length!==1||reference.sha256!==job.referenceFiles[0].sha256)error('Character revision, prompt or preserved reference changed. Cancel this request and prepare the current proposal.');
+      return {plan,reference};
+    }
     const {bundle,scene}=await this.target(job.production_id,job.scene_id);
     if(scene.revision!==job.scene_revision || hash(String(scene.flowMetadata?.flowPrompt||scene.prompt||'').trim())!==job.prompt_hash)error('Scene changed since preparation. Cancel this request and prepare the current scene.');
     const current=await this.requirements(bundle,scene,job.contract.previousSceneId);
@@ -175,8 +236,13 @@ class FlowPilotService {
     return this.locked(async()=>{
       const job=await this.getJob(id);if(job.state!=='prepared')error('Only a prepared request can be authorized. Existing work is never resubmitted.');
       const pair=await this.pairing();if(!(await this.status()).connected)error('Open and pair FlowPilot first; no connected extension heartbeat.');
+      if(job.target_kind==='character_reference'&&!this.supportedKinds(pair).includes('character_reference'))error('Reload the updated adapted extension; this connected client does not support character-reference jobs.');
       await this.revalidate(job);
       const contract={...job.contract,pairId:pair.id,authorization:{generation:true,rightsConfirmed:true,requirementsApproved:true,authorizedAt:this.now()}};delete contract.contractHash;
+      if(job.target_kind==='character_reference') {
+        const settingsReview=this.settingsReview(input.settingsReview);
+        contract.model=settingsReview.model;contract.authorization.settingsReview=settingsReview;
+      }
       const contractHash=hash(JSON.stringify(contract));contract.contractHash=contractHash;
       try {await this.db.executeQuery('UPDATE flowpilot_jobs SET state=\'queued\',pair_id=?,contract=?,contract_hash=?,updated_at=? WHERE id=? AND state=\'prepared\'',[pair.id,JSON.stringify(contract),contractHash,this.now(),id]);}
       catch(e){if(e.code==='SQLITE_CONSTRAINT')error('Resolve the current FlowPilot job before authorizing another. One job at a time.');throw e;}
@@ -186,16 +252,22 @@ class FlowPilotService {
   async poll(pair,input) {
     this.checkVersion(input);
     const latest=await this.pairing();if(latest?.id!==pair.id)error('Pairing was replaced',401);
-    await this.db.setSetting('flowpilot_pairing',JSON.stringify({...latest,lastSeenAt:this.now()}),'Local paired extension identity; token hash only');
+    const supportedTargetKinds=Array.isArray(input.supportedTargetKinds)?TARGET_KINDS.filter(kind=>input.supportedTargetKinds.includes(kind)):['story_scene'];
+    await this.db.setSetting('flowpilot_pairing',JSON.stringify({...latest,lastSeenAt:this.now(),supportedTargetKinds}),'Local paired extension identity; token hash only');
     const row=await this.db.getRow('SELECT * FROM flowpilot_jobs WHERE pair_id=? AND state IN (\'queued\',\'received\',\'running\',\'completed\',\'needs_review\') ORDER BY created_at LIMIT 1',[pair.id]);
+    if(row&&!supportedTargetKinds.includes(row.target_kind||'story_scene'))return {job:null,blocked:true,message:'This installed client does not support the active request target. Reload the adapted extension; no generation was dispatched.'};
     if(row) {
-      try {await this.revalidate(this.parse(row));}
+      try {const job=this.parse(row);await this.revalidate(job);if(job.target_kind==='character_reference'&&input.submissionJobId===job.id)this.assertFreshSettings(job);}
       catch {await this.db.executeQuery('UPDATE flowpilot_jobs SET state=\'needs_review\',last_error=?,updated_at=? WHERE id=?',['Scene or references changed. Resolve the request and prepare current requirements; do not resubmit.',this.now(),row.id]);return {job:null,blocked:true,message:'Scene or approved references changed. Review this request in Studio.'};}
     }
     return {job:row?this.parse(row).contract:null,jobState:row?.state||null};
   }
   identity(job,pair,input) {
-    if(job.pair_id!==pair.id || input.productionId!==job.production_id || input.sceneId!==job.scene_id || input.contractHash!==job.contract_hash)error('Job/scene/contract pairing does not match',403);
+    if(job.pair_id!==pair.id||input.contractHash!==job.contract_hash)error('Job/target/contract pairing does not match',403);
+    if(job.target_kind==='character_reference') {
+      const target=input.target;
+      if(target?.kind!=='character_reference'||target.masterId!==job.master_id||target.masterRevision!==job.master_revision||target.slot!==job.reference_slot||input.productionId||input.sceneId)error('Character Master target, revision or slot does not match',403);
+    } else if(input.productionId!==job.production_id||input.sceneId!==job.scene_id||input.target?.kind==='character_reference')error('Job/scene/contract pairing does not match',403);
     const external=String(input.extensionJobId||'');if(!external || external.length>150 || !/^[a-zA-Z0-9_-]+$/.test(external))error('FlowPilot persistent job identity required',400);
     if(job.extension_job_id && job.extension_job_id!==external)error('Result belongs to a different FlowPilot job',403);
     return external;
@@ -240,10 +312,14 @@ class FlowPilotService {
       await this.revalidate(job);
       await this.db.executeQuery('UPDATE flowpilot_jobs SET state=\'importing\',updated_at=? WHERE id=?',[this.now(),id]);
       let imported;
-      try {imported=await this.scenes.replaceAsset(job.production_id,job.scene_id,{buffer:file.buffer,filename:file.filename,contentType:file.contentType,rightsConfirmed:true,sceneApproved:false,expectedRevision:job.scene_revision,preserveApproved:true,
-        flowpilot:{jobId:id,extensionJobId:external,contractHash:job.contract_hash,downloadId:job.receipt.downloadId,sha256,referenceHashes:job.referenceFiles.map(ref=>ref.sha256),transfer:'creator_selected_native_download',importedAt:this.now()}});}
-      catch(e){await this.db.executeQuery('UPDATE flowpilot_jobs SET state=\'needs_review\',last_error=?,updated_at=? WHERE id=?',['Import could not commit. Review the scene before any retry.',this.now(),id]);throw e;}
-      const result={sceneId:imported.id,assetSha256:sha256,sha256,width:info.width,height:info.height,sceneRevision:imported.revision,approval:'pending',transfer:'creator_selected_native_download'};
+      const provenance={jobId:id,extensionJobId:external,contractHash:job.contract_hash,downloadId:job.receipt.downloadId,sha256,referenceHashes:job.referenceFiles.map(ref=>ref.sha256),transfer:'creator_selected_native_download',importedAt:this.now()};
+      try {
+        if(job.target_kind==='character_reference') imported=await this.scenes.proofService().importMaster(job.master_id,job.reference_slot,{buffer:file.buffer,rightsConfirmed:true},
+          {expectedSnapshotHash:job.contract.targetSnapshotHash,generationEvidence:{...provenance,provider:'flowpilot_local',settingsReview:job.contract.authorization.settingsReview,creatorApproved:false}});
+        else imported=await this.scenes.replaceAsset(job.production_id,job.scene_id,{buffer:file.buffer,filename:file.filename,contentType:file.contentType,rightsConfirmed:true,sceneApproved:false,expectedRevision:job.scene_revision,preserveApproved:true,flowpilot:provenance});
+      }
+      catch(e){await this.db.executeQuery('UPDATE flowpilot_jobs SET state=\'needs_review\',last_error=?,updated_at=? WHERE id=?',['Import could not commit. Review the target before any retry.',this.now(),id]);throw e;}
+      const result={...(job.target_kind==='character_reference'?{target:job.contract.target,masterId:imported.id,masterRevision:imported.revision,slot:job.reference_slot}:{sceneId:imported.id,sceneRevision:imported.revision}),assetSha256:sha256,sha256,width:info.width,height:info.height,approval:'pending',transfer:'creator_selected_native_download'};
       await this.db.executeQuery('UPDATE flowpilot_jobs SET state=\'imported_pending_review\',result=?,last_error=NULL,updated_at=? WHERE id=?',[JSON.stringify(result),this.now(),id]);
       return this.publicJob(await this.getJob(id));
     });
@@ -252,9 +328,9 @@ class FlowPilotService {
     return this.locked(async()=>{
       const job=await this.getJob(id);
       if(['received','running','completed','needs_review','importing'].includes(job.state) && input.confirmResolved!==true)error('Pause/resolve the job in FlowPilot first, then explicitly confirm it is resolved. Cancellation never resubmits generation.');
-      if(job.state==='imported_pending_review')error('Imported artwork remains in the existing scene review. Reject/unapprove it there.');
+      if(job.state==='imported_pending_review')error('Imported artwork remains in the existing target review. Record feedback or request a revision there.');
       await this.db.executeQuery('UPDATE flowpilot_jobs SET state=\'cancelled\',updated_at=? WHERE id=?',[this.now(),id]);return this.publicJob(await this.getJob(id));
     });
   }
 }
-module.exports={FlowPilotService,EXTENSION_VERSION,ADAPTER_VERSION,CAPABILITIES,ACTIVE_STATES};
+module.exports={FlowPilotService,EXTENSION_VERSION,ADAPTER_VERSION,CAPABILITIES,ACTIVE_STATES,SETTINGS_REVIEW_MAX_AGE};

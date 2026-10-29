@@ -49,14 +49,14 @@
     }
     async function pair(code){
       if(typeof code!=="string"||!code.trim()||code.length>80)throw Error("Enter the pairing code shown in Studio.");
-      const response=await fetch(S.BASE+S.PATH+"/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code.trim(),version:"1.3.1",adapterVersion:1}),credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",cache:"no-store",signal:AbortSignal.timeout(15000)});
+      const response=await fetch(S.BASE+S.PATH+"/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code.trim(),version:"1.3.1",adapterVersion:1,supportedTargetKinds:S.SUPPORTED_TARGET_KINDS}),credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",cache:"no-store",signal:AbortSignal.timeout(15000)});
       const payload=await response.json();const value=payload.result;
       if(!response.ok||payload.success===false||!value||!S.id(value.pairId)||typeof value.token!=="string"||!value.token)throw Error("Studio pairing was refused. Request a fresh code in Studio.");
       await store(S.CONNECTION,{pairId:value.pairId,token:value.token});await chrome.storage.local.remove(S.PENDING);return S.panelSummary({pairId:value.pairId},null,null,null);
     }
     async function poll(){
       const auth=await load(S.CONNECTION);if(!auth)return S.panelSummary(null,null,null,null);
-      const result=await request("/poll",{body:{version:"1.3.1",adapterVersion:1}});
+      const result=await request("/poll",{body:{version:"1.3.1",adapterVersion:1,supportedTargetKinds:S.SUPPORTED_TARGET_KINDS}});
       if(!result?.job&&result?.blocked){
         const blocked=await current();
         if(blocked.record){blocked.record.blocked=true;blocked.record.lastError=String(result.message||"Studio scene requirements changed; review and authorize the scene again.").replace(/(?:https?|chrome-extension):\/\/\S+/g,"[endpoint]").replace(/Bearer\s+\S+/gi,"[redacted]").slice(0,350);await store(S.JOBS,blocked.records);return S.panelSummary(auth,blocked.contract,blocked.record,blocked.job);}
@@ -80,9 +80,12 @@
       if(!auth||!contract||contract.id!==studioJobId||!record||record.pairId!==auth.pairId||record.contractHash!==contract.contractHash)throw Error("Receive the current authorized Studio scene first.");
       if(record.blocked)throw Error("Studio scene requirements need review before generation.");
       if(record.attemptedAt){await sync();return {...S.panelSummary(auth,contract,record,job),alreadyAttempted:true};}
+      S.assertFreshSettings(contract);
       if(getState().mode==="running"||getState().jobs.some(item=>core.ACTIVE.includes(item.status)))throw Error("Resolve the active FlowPilot scene before generating this Studio scene.");
-      const fresh=await request("/poll",{body:{version:"1.3.1",adapterVersion:1}});
+      const fresh=await request("/poll",{body:{version:"1.3.1",adapterVersion:1,supportedTargetKinds:S.SUPPORTED_TARGET_KINDS,submissionJobId:contract.id}});
       if(!fresh?.job||fresh.job.id!==contract.id||fresh.job.contractHash!==contract.contractHash||fresh.job.pairId!==auth.pairId||fresh.job.authorization?.generation!==true)throw Error("Studio scene authorization changed. Refresh its requirements before generating.");
+      const refreshed=S.validateContract(fresh.job,auth.pairId);
+      if(!S.sameTarget(refreshed,contract)||refreshed.model!==contract.model)throw Error("Studio target or reviewed model changed. Review the exact request again.");
       await assertTarget();
       const assetIds=[];
       for(const reference of contract.references){
@@ -93,7 +96,7 @@
         const assetId=`studio_${contract.id}_${reference.id}`,extension=reference.type==="image/jpeg"?"jpg":reference.type.split("/")[1],name=`${contract.id}_${reference.id}.${extension}`;
         await assets.put({id:assetId,name,type:reference.type,blob:new Blob([bytes],{type:reference.type}),studioReference:{sha256:reference.sha256,jobId:contract.id,referenceId:reference.id}});assetIds.push(assetId);
       }
-      const prepared=core.validateJob({title:contract.fields.sceneLabel||contract.fields.label||`Studio ${contract.sceneId}`,prompt:contract.prompt,mode:"Image",videoType:"Ingredients",ratio:"16:9",outputs:1,assetIds,references:[],flowAgent:false,keepReferences:false,downloadName:contract.downloadName});
+      const prepared=core.validateJob({title:contract.fields.sceneLabel||contract.fields.label||`Studio ${contract.sceneId||contract.target?.masterId}`,prompt:contract.prompt,mode:"Image",videoType:"Ingredients",ratio:"16:9",model:contract.model||"",outputs:1,assetIds,references:[],flowAgent:false,keepReferences:false,downloadName:contract.downloadName});
       prepared.id=record.extensionJobId;prepared.studio={jobId:contract.id,pairId:auth.pairId,...S.identity(contract,record.extensionJobId),sceneRevision:contract.sceneRevision,promptSha256:contract.promptSha256};
       record.attemptedAt=Date.now();await store(S.JOBS,records);
       try{await enqueueSingle(prepared);}catch(error){record.lastError="The job was reserved but preparation acknowledgement is uncertain. Inspect the existing queue; do not generate it again.";await store(S.JOBS,records);await postStatus(contract,record,"needs_review",record.lastError).catch(()=>{});throw Error(record.lastError);}
@@ -102,12 +105,14 @@
     async function validateSubmission(job){
       const {auth,contract,records,record}=await current();
       try {
-        if(!job?.studio||!auth||!contract||!record||!record.attemptedAt||record.blocked||record.imported||record.extensionJobId!==job.id||record.pairId!==auth.pairId||record.contractHash!==contract.contractHash||job.studio.jobId!==contract.id||job.studio.sceneId!==contract.sceneId||job.studio.productionId!==contract.productionId||job.studio.contractHash!==contract.contractHash||job.studio.sceneRevision!==contract.sceneRevision)throw Error("Studio job identity or authorization changed before submission.");
+        if(!job?.studio||!auth||!contract||!record||!record.attemptedAt||record.blocked||record.imported||record.extensionJobId!==job.id||record.pairId!==auth.pairId||record.contractHash!==contract.contractHash||job.studio.jobId!==contract.id||!S.sameTarget(job.studio,contract)||job.studio.contractHash!==contract.contractHash)throw Error("Studio job identity or authorization changed before submission.");
         if(job.mode!=="Image"||job.ratio!=="16:9"||job.outputs!==1||await S.sha256(new TextEncoder().encode(job.prompt),crypto)!==contract.promptSha256)throw Error("Studio scene settings or prompt changed before submission.");
-        const fresh=await request("/poll",{body:{version:"1.3.1",adapterVersion:1}});
+        if(contract.target?.kind==="character_reference"&&job.model!==contract.model)throw Error("The actual model must match the creator-reviewed character request.");
+        S.assertFreshSettings(contract);
+        const fresh=await request("/poll",{body:{version:"1.3.1",adapterVersion:1,supportedTargetKinds:S.SUPPORTED_TARGET_KINDS,submissionJobId:contract.id}});
         if(fresh?.blocked||!["queued","received","running"].includes(fresh?.jobState)||!fresh?.job)throw Error("Studio request was cancelled, changed or needs review before submission.");
         const authorized=S.validateContract(fresh.job,auth.pairId);
-        if(authorized.id!==contract.id||authorized.sceneId!==contract.sceneId||authorized.productionId!==contract.productionId||authorized.sceneRevision!==contract.sceneRevision||authorized.contractHash!==contract.contractHash||authorized.promptSha256!==contract.promptSha256)throw Error("Studio scene or approved references changed before submission.");
+        if(authorized.id!==contract.id||!S.sameTarget(authorized,contract)||authorized.model!==contract.model||authorized.contractHash!==contract.contractHash||authorized.promptSha256!==contract.promptSha256)throw Error("Studio target or exact references changed before submission.");
         return true;
       } catch(error) {
         const message="Studio authorization could not be revalidated immediately before generation. The job is paused for review; no generation was submitted or automatically retried.";
@@ -123,7 +128,7 @@
       if(!S.imageType(message.type)||typeof message.filename!=="string"||message.filename!==verified.filename||message.filename!==S.basename(message.filename)||!Number.isInteger(message.size)||message.size<1||message.size>S.MAX_RESULT||verified.size&&message.size!==verified.size)throw Error("Select this job's exact downloaded PNG, JPEG or WebP file; filename and known size must match its receipt.");
       if(typeof message.base64!=="string"||message.base64.length>Math.ceil(S.MAX_RESULT/3)*4+4||!/^[A-Za-z0-9+/]*={0,2}$/.test(message.base64))throw Error("The selected image data is invalid or too large.");
       const bytes=Uint8Array.from(atob(message.base64),character=>character.charCodeAt(0));if(bytes.byteLength!==message.size)throw Error("Selected image size does not match its data.");
-      await request(`/jobs/${encodeURIComponent(contract.id)}/result`,{method:"PUT",raw:true,body:new Blob([bytes],{type:message.type}),headers:{"Content-Type":message.type,"x-production-id":contract.productionId,"x-scene-id":contract.sceneId,"x-contract-hash":contract.contractHash,"x-extension-job-id":record.extensionJobId,"x-file-name":message.filename,"x-download-id":String(verified.downloadId)}});
+      await request(`/jobs/${encodeURIComponent(contract.id)}/result`,{method:"PUT",raw:true,body:new Blob([bytes],{type:message.type}),headers:{"Content-Type":message.type,...S.resultHeaders(contract),"x-contract-hash":contract.contractHash,"x-extension-job-id":record.extensionJobId,"x-file-name":message.filename,"x-download-id":String(verified.downloadId)}});
       record.imported=true;record.importedAt=Date.now();record.lastError=null;record.receipt=verified;await store(S.JOBS,records);return {imported:true,pendingReview:true};
     }
     async function disconnect(){await chrome.storage.local.remove([S.CONNECTION,S.PENDING]);return S.panelSummary(null,null,null,null);}

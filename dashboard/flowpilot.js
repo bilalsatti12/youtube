@@ -1,7 +1,56 @@
-/* global api, $, escapeHTML, showToast, refreshContentDialog, visualChecks, navigator */
+/* global api, $, escapeHTML, showToast, refreshContentDialog, visualChecks, navigator, renderVisualStudio, visualStudioState */
 let flowpilotState=null;
 const FLOWPILOT_VISUAL_CHECKS=['action_readable','expression_readable','character_consistent','prop_geometry','historical_setting','composition','environment_relevant','scale_legible','no_unexpected_text','distinct_scene','anatomy_objects','no_logo_or_copied_art','framing_16_9','evidence_boundary'];
 const flowpilotActive=['queued','received','running','completed','needs_review','importing'];
+// eslint-disable-next-line no-unused-vars
+function renderCharacterReferencePanel(master) {
+  const state=master.characterFlowpilot;
+  if(!state||state.error)return `<section class="character-reference-panel"><h4>Character front preparation</h4><p>${escapeHTML(state?.error||'Refresh Studio to load the exact revision plan.')}</p></section>`;
+  const plan=state.plan,source=plan.source,job=state.jobs.find(item=>item.state!=='cancelled'&&item.state!=='failed')||state.jobs[0];
+  return `<section class="character-reference-panel" data-character-reference="${escapeHTML(master.id)}" data-character-job="${escapeHTML(job?.id||'')}" data-character-ready="${state.readyForAuthorization}"><h4>Aru r${master.revision} front · one reference job</h4><p>Character reference generation is separate from canonical story scenes. The nine-reference production gate stays in place. Preparing a job does not submit it or authorize credits.</p>
+    ${source?`<div class="character-source"><a href="${escapeHTML(source.previewUrl||source.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHTML(source.previewUrl||source.url)}" alt="Actual preserved parent front used only as a revision reference"></a><div><p>Actual parent r${source.revision} · ${escapeHTML(source.approvalStatus)}. It is not the approved r${master.revision} design.</p><p class="master-hash">SHA-256 ${escapeHTML(source.sha256)} · ${source.size} bytes</p><a href="${escapeHTML(source.previewUrl||source.url)}" download>Save exact r1 reference for manual Flow attachment</a><p>The paired adapter uploads these exact hash-checked bytes through FlowPilot's existing Assets path after authorization. Manual Flow: save this file, attach it as the image reference, then use the exact prompt below.</p></div></div>`:'<p>The preserved parent reference is unavailable; generation preparation is blocked.</p>'}
+    <label>Exact front revision prompt<textarea readonly rows="10" data-character-prompt>${escapeHTML(plan.prompt)}</textarea></label><button type="button" class="button secondary small" data-character-copy>Copy exact r2 front prompt</button><p class="master-hash">Prompt SHA-256 ${escapeHTML(plan.promptSha256)}</p>
+    <p data-character-connection>${state.connection.connected?'Paired extension connected':'Extension heartbeat not current'} · ${state.connection.supportedTargetKinds.includes('character_reference')?'character target supported':'updated extension reload and refresh required'}</p>${state.blockers.length?`<ul>${state.blockers.map(message=>`<li>${escapeHTML(message)}</li>`).join('')}</ul>`:''}
+    <label><input type="checkbox" data-character-requirements>I reviewed this exact revision prompt and preserved reference, and confirm rights to use them.</label><div class="scene-actions"><button type="button" class="button secondary" data-character-prepare ${state.readyForPreparation?'':'disabled'}>${job?.state==='prepared'?'Show existing prepared front job':'Prepare one front job · no credit use'}</button><button type="button" class="text-button" data-character-refresh>Refresh readiness</button></div>
+    ${job?`<p>Job <code>${escapeHTML(job.id)}</code> · <b data-character-job-state>${escapeHTML(job.state)}</b> · target r${master.revision} front. ${job.state==='prepared'?'Not authorized; nothing sent to Flow.':''}</p><p class="master-hash">Frozen contract SHA-256 ${escapeHTML(job.contractHash)}</p>`:'<p>No job prepared.</p>'}
+    ${job?.state==='prepared'?`<details><summary>Review current Flow settings and authorize this one front</summary><p>Open the actual bound Flow project. Confirm standard Image / 16:9 / x1, the model and its displayed expected credit estimate. Earlier expected-zero pricing is not a current estimate. Leave Trusted Input disabled.</p><label>Model exactly as displayed<input data-character-model maxlength="120" placeholder="Read the current Flow model"></label><label>Expected credits currently displayed<input data-character-credits type="number" min="0" step="any" placeholder="Unknown until inspected"></label><label><input type="checkbox" data-character-settings-reviewed>I just inspected those actual Flow settings and the expected credit estimate.</label><label><input type="checkbox" data-character-credit-consent>I authorize exactly this one front generation and its displayed possible credit use. This does not approve artwork.</label><button type="button" class="button primary" data-character-authorize disabled>Authorize this front job for FlowPilot</button><p>After authorization, review the received target in FlowPilot and press Generate authorized front once. No automatic retry. The exact native downloaded image must be selected manually; import stays pending creator visual review.</p></details>`:''}
+    ${job&&job.state!=='imported_pending_review'?'<button type="button" class="text-button" data-character-cancel>Resolve / cancel this front request</button>':''}${job?.state==='imported_pending_review'?'<p>Front imported pending review. Inspect the actual image above and record approval, feedback or a revision request. It is not a locked Master.</p>':''}</section>`;
+}
+function characterAuthorizationReady(panel) {
+  const model=panel.querySelector('[data-character-model]')?.value.trim(),credits=panel.querySelector('[data-character-credits]');
+  const review=panel.querySelector('[data-character-settings-reviewed]'),age=Date.now()-Date.parse(review?.dataset.reviewedAt);
+  return Boolean(panel.dataset.characterReady==='true'&&model&&credits?.value!==''&&Number.isFinite(Number(credits?.value))&&Number(credits.value)>=0&&panel.querySelector('[data-character-requirements]')?.checked&&review?.checked&&Number.isFinite(age)&&age>=-30000&&age<=15*60000&&panel.querySelector('[data-character-credit-consent]')?.checked);
+}
+document.addEventListener('input',event=>{
+  const panel=event.target.closest('[data-character-reference]');if(!panel)return;
+  if(event.target.matches('[data-character-model],[data-character-credits]')) {const check=panel.querySelector('[data-character-settings-reviewed]');if(check){check.checked=false;delete check.dataset.reviewedAt;}const consent=panel.querySelector('[data-character-credit-consent]');if(consent)consent.checked=false;}
+  const button=panel.querySelector('[data-character-authorize]');if(button)button.disabled=!characterAuthorizationReady(panel);
+});
+document.addEventListener('change',event=>{
+  const panel=event.target.closest('[data-character-reference]');if(!panel)return;
+  if(event.target.matches('[data-character-settings-reviewed]'))event.target.dataset.reviewedAt=event.target.checked?new Date().toISOString():'';
+  const button=panel.querySelector('[data-character-authorize]');if(button)button.disabled=!characterAuthorizationReady(panel);
+});
+document.addEventListener('click',async event=>{
+  const button=event.target.closest('[data-character-copy],[data-character-prepare],[data-character-refresh],[data-character-authorize],[data-character-cancel]');if(!button)return;
+  const panel=button.closest('[data-character-reference]'),id=panel.dataset.characterReference,master=visualStudioState.masters.find(item=>item.id===id),state=master.characterFlowpilot,jobId=panel.dataset.characterJob;
+  button.disabled=true;
+  try {
+    if(button.hasAttribute('data-character-copy')){await navigator.clipboard.writeText(state.plan.prompt);showToast('Exact revision prompt copied. Attach the preserved parent reference; no generation authorized.');return;}
+    if(button.hasAttribute('data-character-prepare')){
+      if(!panel.querySelector('[data-character-requirements]').checked)throw new Error('Review the exact prompt, preserved reference and rights before preparing.');
+      const plan=state.plan;await api(`/api/flowpilot/local/masters/${encodeURIComponent(id)}/front/prepare`,{method:'POST',body:JSON.stringify({requirementsApproved:true,rightsConfirmed:true,targetSnapshotHash:plan.targetSnapshotHash,promptSha256:plan.promptSha256,sourceSha256:plan.source.sha256})});
+    }
+    if(button.hasAttribute('data-character-authorize')){
+      if(!characterAuthorizationReady(panel))throw new Error('A supported connected extension and explicit current settings, rights and single-job credit review are required.');
+      const model=panel.querySelector('[data-character-model]').value.trim(),expectedCredits=Number(panel.querySelector('[data-character-credits]').value);
+      if(!confirm(`Authorize only ${jobId}, Aru r${master.revision} front, ${model}, Image / 16:9 / x1, displayed expected ${expectedCredits} credits? FlowPilot's final Generate authorized front once action submits it. No automatic retries.`))return;
+      await api(`/api/flowpilot/local/jobs/${encodeURIComponent(jobId)}/authorize`,{method:'POST',body:JSON.stringify({confirmCredits:true,requirementsApproved:true,rightsConfirmed:true,settingsReview:{model,expectedCredits,confirmed:true,reviewedAt:panel.querySelector('[data-character-settings-reviewed]').dataset.reviewedAt}})});
+    }
+    if(button.hasAttribute('data-character-cancel')){if(!confirm('Confirm any FlowPilot submission is paused and resolved. This closes the Studio request and never refunds or retries a generation.'))return;await api(`/api/flowpilot/local/jobs/${encodeURIComponent(jobId)}/cancel`,{method:'POST',body:JSON.stringify({confirmResolved:true})});}
+    await renderVisualStudio(true);
+  }catch(error){showToast(error.message,'error');}finally{if(button.isConnected)button.disabled=button.hasAttribute('data-character-authorize')?!characterAuthorizationReady(panel):button.hasAttribute('data-character-prepare')&&!state.readyForPreparation;}
+});
 async function loadFlowpilot() {flowpilotState=(await api('/api/flowpilot/local/status')).result;return flowpilotState;}
 // eslint-disable-next-line no-unused-vars
 function renderFlowpilotPanel(item) {

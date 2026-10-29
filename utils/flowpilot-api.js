@@ -17,7 +17,7 @@ function registerFlowPilotAPI(studio,protect) {
     res.set('Access-Control-Allow-Origin',origin);res.vary('Origin');
     if(req.method==='OPTIONS') {
       res.set('Access-Control-Allow-Methods','GET, POST, PUT, OPTIONS');
-      res.set('Access-Control-Allow-Headers','Authorization, Content-Type, x-production-id, x-scene-id, x-contract-hash, x-extension-job-id, x-file-name, x-download-id');
+      res.set('Access-Control-Allow-Headers','Authorization, Content-Type, x-production-id, x-scene-id, x-target-kind, x-master-id, x-master-revision, x-reference-slot, x-contract-hash, x-extension-job-id, x-file-name, x-download-id');
       res.set('Access-Control-Allow-Private-Network','true');return res.status(204).end();
     }
     if(pairing)return next();
@@ -26,6 +26,8 @@ function registerFlowPilotAPI(studio,protect) {
   });
   studio.app.get(root+'/local/status',protect,route(()=>service.status()));
   studio.app.post(root+'/local/pairing-code',protect,route(()=>service.pairingCode()));
+  studio.app.get(root+'/local/masters/:masterId/front/readiness',protect,route(req=>service.characterReadiness(req.params.masterId)));
+  studio.app.post(root+'/local/masters/:masterId/front/prepare',protect,route(req=>service.prepareCharacter(req.params.masterId,req.body)));
   studio.app.get(root+'/local/productions/:productionId/scenes/:sceneId/readiness',protect,route(req=>service.readiness(req.params.productionId,req.params.sceneId)));
   studio.app.post(root+'/local/productions/:productionId/scenes/:sceneId/prepare',protect,route(req=>service.prepare(req.params.productionId,req.params.sceneId,req.body)));
   studio.app.post(root+'/local/jobs/:id/authorize',protect,route(req=>service.authorize(req.params.id,req.body)));
@@ -37,9 +39,11 @@ function registerFlowPilotAPI(studio,protect) {
     try {const ref=await service.reference(req.flowpilotPair,req.params.id,req.params.referenceId);res.type(ref.type).send(ref.buffer);}catch(e){res.status(e.status||400).json({error:e.message});}
   });
   studio.app.put(bridge+'/jobs/:id/result',express.raw({type:['image/png','image/jpeg','image/webp'],limit:'30mb'}),route(async req=>{
-    const result=await service.importResult(req.flowpilotPair,req.params.id,{productionId:req.get('x-production-id'),sceneId:req.get('x-scene-id'),contractHash:req.get('x-contract-hash'),extensionJobId:req.get('x-extension-job-id')},
+    const identity={productionId:req.get('x-production-id'),sceneId:req.get('x-scene-id'),contractHash:req.get('x-contract-hash'),extensionJobId:req.get('x-extension-job-id')};
+    if(req.get('x-target-kind'))identity.target={kind:req.get('x-target-kind'),masterId:req.get('x-master-id'),masterRevision:Number(req.get('x-master-revision')),slot:req.get('x-reference-slot')};
+    const result=await service.importResult(req.flowpilotPair,req.params.id,identity,
       {buffer:req.body,filename:req.get('x-file-name'),downloadId:req.get('x-download-id'),contentType:req.get('content-type')});
-    await studio.refreshContentReview(result.productionId,'FlowPilot image imported; creator visual approval required');return result;
+    if(result.targetKind!=='character_reference')await studio.refreshContentReview(result.productionId,'FlowPilot image imported; creator visual approval required');return result;
   }));
   return service;
 }

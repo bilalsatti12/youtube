@@ -7,13 +7,35 @@
   const hash=value=>typeof value==="string"&&/^[a-f0-9]{64}$/i.test(value);
   const imageType=value=>["image/png","image/jpeg","image/webp"].includes(value);
   const basename=value=>String(value||"").split(/[\\/]/).pop();
+  const SUPPORTED_TARGET_KINDS=["story_scene","character_reference"];
+  function targetIdentity(contract){
+    return contract?.target?.kind==="character_reference"?{kind:"character_reference",masterId:contract.target.masterId,masterRevision:contract.target.masterRevision,slot:contract.target.slot}:{kind:"story_scene",productionId:contract?.productionId,sceneId:contract?.sceneId,sceneRevision:contract?.sceneRevision};
+  }
+  function sameTarget(a,b){return JSON.stringify(targetIdentity(a))===JSON.stringify(targetIdentity(b));}
+  function resultHeaders(contract){
+    return contract.target?.kind==="character_reference"?{"x-target-kind":"character_reference","x-master-id":contract.target.masterId,"x-master-revision":String(contract.target.masterRevision),"x-reference-slot":contract.target.slot}:{"x-production-id":contract.productionId,"x-scene-id":contract.sceneId};
+  }
+  function assertFreshSettings(contract){
+    if(contract.target?.kind!=="character_reference")return;
+    const time=Date.parse(contract.authorization?.settingsReview?.reviewedAt);
+    if(!Number.isFinite(time)||Date.now()-time>15*60000||time-Date.now()>60000)throw Error("Review the current Flow model and credit estimate again before submitting this character job.");
+  }
   function validateContract(value,pairId){
-    if(!value||![value.id,value.productionId,value.sceneId,value.pairId].every(id)||value.pairId!==pairId)throw Error("Studio sent an invalid scene identity. Re-pair if necessary.");
-    if(!Number.isInteger(value.sceneRevision)||value.sceneRevision<1||!hash(value.promptSha256)||!hash(value.contractHash))throw Error("Studio scene revision or fingerprint is invalid.");
+    if(!value||![value.id,value.pairId].every(id)||value.pairId!==pairId)throw Error("Studio sent an invalid target identity. Re-pair if necessary.");
+    const character=value.target?.kind==="character_reference";
+    if(value.target?.kind&&!SUPPORTED_TARGET_KINDS.includes(value.target.kind))throw Error("Studio target kind is unsupported.");
+    if(character){
+      if(value.version!==2||!id(value.target.masterId)||!Number.isInteger(value.target.masterRevision)||value.target.masterRevision<1||value.target.slot!=="front"||value.productionId||value.sceneId)throw Error("Studio Character Master target identity is invalid.");
+      if(!hash(value.targetSnapshotHash)||!id(value.revisionSource?.masterId)||value.revisionSource.masterId===value.target.masterId||!Number.isInteger(value.revisionSource.masterRevision)||value.revisionSource.masterRevision<1||value.revisionSource.slot!=="front"||!hash(value.revisionSource.sha256))throw Error("Studio character snapshot or preserved parent reference is invalid.");
+      const review=value.authorization?.settingsReview,time=Date.parse(review?.reviewedAt);
+      if(typeof value.model!=="string"||!value.model.trim()||value.model.length>120||review?.confirmed!==true||review.model!==value.model||typeof review.expectedCredits!=="number"||!Number.isFinite(review.expectedCredits)||review.expectedCredits<0||!Number.isFinite(time))throw Error("Review the actual current Flow model and credit estimate before this character generation.");
+    }else if(![value.productionId,value.sceneId].every(id)||!Number.isInteger(value.sceneRevision)||value.sceneRevision<1)throw Error("Studio scene revision or identity is invalid.");
+    if(!hash(value.promptSha256)||!hash(value.contractHash))throw Error("Studio target fingerprint is invalid.");
     if(typeof value.prompt!=="string"||!value.prompt.trim()||value.prompt.length>20000)throw Error("Studio scene prompt is invalid.");
     if(value.mode!=="Image"||value.ratio!=="16:9"||value.outputs!==1||value.authorization?.generation!==true||value.authorization?.rightsConfirmed!==true)throw Error("Studio must explicitly authorize one 16:9 image with confirmed asset rights.");
     if(typeof value.downloadName!=="string"||!/^[A-Za-z0-9_-]{1,160}$/.test(value.downloadName))throw Error("Studio download identity is invalid.");
     if(!Array.isArray(value.references)||value.references.length>5)throw Error("Studio scene supports at most five exact image references.");
+    if(character&&value.references.length!==1)throw Error("A character front revision requires its exact preserved parent reference.");
     const references=value.references.map(reference=>{
       if(!id(reference.id)||!hash(reference.sha256)||!imageType(reference.type)||!Number.isInteger(reference.size)||reference.size<1||reference.size>MAX_REFERENCE)throw Error("A Studio reference is invalid or larger than FlowPilot's 8 MB limit.");
       const url=new URL(reference.url,BASE),expected=`${PATH}/jobs/${encodeURIComponent(value.id)}/references/${encodeURIComponent(reference.id)}`;
@@ -21,13 +43,15 @@
       return {id:reference.id,label:String(reference.label||reference.id).slice(0,180),sha256:reference.sha256.toLowerCase(),type:reference.type,size:reference.size,url:url.href};
     });
     if(new Set(references.map(reference=>reference.id)).size!==references.length)throw Error("Studio references need distinct identities.");
+    if(character&&(references[0].id!=="revision_source_front"||references[0].sha256!==value.revisionSource.sha256.toLowerCase()))throw Error("Character revision must attach the exact preserved parent front hash.");
     const fields={};for(const [key,entry] of Object.entries(value.fields||{})){if(/^[A-Za-z][A-Za-z0-9_]{0,60}$/.test(key)&&["string","number","boolean"].includes(typeof entry))fields[key]=typeof entry==="string"?entry.slice(0,6000):entry;}
-    return {id:value.id,productionId:value.productionId,sceneId:value.sceneId,sceneRevision:value.sceneRevision,pairId:value.pairId,prompt:value.prompt,promptSha256:value.promptSha256.toLowerCase(),contractHash:value.contractHash.toLowerCase(),mode:"Image",ratio:"16:9",outputs:1,downloadName:value.downloadName,fields,references,authorization:{generation:true,rightsConfirmed:true}};
+    const target=character?{version:2,target:targetIdentity(value),model:value.model,targetSnapshotHash:value.targetSnapshotHash,revisionSource:{...value.revisionSource}}: {productionId:value.productionId,sceneId:value.sceneId,sceneRevision:value.sceneRevision};
+    return {...target,id:value.id,pairId:value.pairId,prompt:value.prompt,promptSha256:value.promptSha256.toLowerCase(),contractHash:value.contractHash.toLowerCase(),mode:"Image",ratio:"16:9",outputs:1,downloadName:value.downloadName,fields,references,authorization:{generation:true,rightsConfirmed:true,...(character?{settingsReview:{...value.authorization.settingsReview}}:{})}};
   }
   async function sha256(bytes,cryptoAPI=root.crypto){
     return [...new Uint8Array(await cryptoAPI.subtle.digest("SHA-256",bytes))].map(byte=>byte.toString(16).padStart(2,"0")).join("");
   }
-  function identity(contract,extensionJobId){return {productionId:contract.productionId,sceneId:contract.sceneId,contractHash:contract.contractHash,extensionJobId};}
+  function identity(contract,extensionJobId){return {...(contract.target?.kind==="character_reference"?{target:targetIdentity(contract)}:{productionId:contract.productionId,sceneId:contract.sceneId}),contractHash:contract.contractHash,extensionJobId};}
   function status(job,attempted){
     if(!job)return attempted?"needs_review":"received";
     if(job.status==="needs_review")return "needs_review";
@@ -36,10 +60,11 @@
     return "running";
   }
   function panelSummary(connection,contract,record,job){
-    return {connected:!!connection,version:"1.3.1",adapterVersion:1,scene:contract?{id:contract.sceneId,productionId:contract.productionId,revision:contract.sceneRevision,label:contract.fields?.sceneLabel||contract.fields?.label||contract.sceneId,prompt:contract.prompt,fields:contract.fields,references:contract.references.map(reference=>({label:reference.label,sha256:reference.sha256,type:reference.type,size:reference.size}))}:null,
+    const character=contract?.target?.kind==="character_reference";
+    return {connected:!!connection,version:"1.3.1",adapterVersion:1,supportedTargetKinds:SUPPORTED_TARGET_KINDS,scene:contract?{id:character?contract.target.masterId:contract.sceneId,kind:character?"character_reference":"story_scene",productionId:contract.productionId,revision:character?contract.target.masterRevision:contract.sceneRevision,label:contract.fields?.sceneLabel||contract.fields?.label||(character?"Character Master front":contract.sceneId),prompt:contract.prompt,fields:contract.fields,model:contract.model||null,settingsReview:contract.authorization?.settingsReview||null,references:contract.references.map(reference=>({label:reference.label,sha256:reference.sha256,type:reference.type,size:reference.size}))}:null,
       studioJobId:contract?.id||null,extensionJobId:record?.extensionJobId||null,status:record?.imported?"imported_pending_review":record?.blocked?"needs_review":contract?status(job,record?.attemptedAt):"idle",canGenerate:!!contract&&!record?.attemptedAt&&!record?.blocked,canImport:!!record?.receipt&&!record?.imported&&!record?.blocked&&["complete","generated"].includes(job?.status),receipt:record?.receipt||null,lastError:record?.lastError||null,
       capabilities:{scenePrompts:true,settings:true,referenceUpload:true,oneImageJob:true,completionMonitoring:true,nativeDownload:true,resultImport:"creator_selects_exact_downloaded_file",artworkApproval:"Studio creator review required"}};
   }
-  const api={BASE,PATH,CONNECTION,PENDING,JOBS,MAX_REFERENCE,MAX_RESULT,id,hash,imageType,basename,validateContract,sha256,identity,status,panelSummary};
+  const api={BASE,PATH,CONNECTION,PENDING,JOBS,MAX_REFERENCE,MAX_RESULT,SUPPORTED_TARGET_KINDS,id,hash,imageType,basename,targetIdentity,sameTarget,resultHeaders,assertFreshSettings,validateContract,sha256,identity,status,panelSummary};
   root.FlowStudio=api;if(typeof module==="object"&&module.exports)module.exports=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
