@@ -10,7 +10,10 @@
   const renewal=document.createElement("div");renewal.id="studioRenewReview";renewal.hidden=true;
   renewal.innerHTML=`<details><summary>Review and renew this unused front job</summary><p class="hint">Check the exact prompt and preserved r1 reference above, then inspect the same Flow project: Image, 16:9, one output. Enter the model and expected credits currently displayed there. Unknown credits cannot be entered as zero. Renewal keeps this same job and does not start generation.</p><label>Current Flow image model<input id="studioRenewModel" type="text" maxlength="120" autocomplete="off" placeholder="Exact model displayed in Flow"></label><label>Current displayed expected credits<input id="studioRenewCredits" type="number" min="0" step="any" autocomplete="off" placeholder="Enter only a known displayed estimate"></label><label class="checkbox"><input id="studioRenewConsent" type="checkbox"><span>I have reviewed this front prompt, the preserved reference and its rights, and the current Flow settings. I authorize renewal for this same unused job and one front generation with these displayed credits.</span></label><button id="studioRenewAuthorization" class="secondary" type="button" disabled>Renew this job's authorization only</button><p class="hint">Generation stays separate. Any earlier submission or queue entry blocks renewal; no job is reset or retried.</p></details>`;
   $("studioSettingsReview").after(renewal);
+  const restore=document.createElement("button");restore.id="studioRestoreConnection";restore.className="secondary";restore.type="button";restore.textContent="Restore existing connection";$("studioBridgeStatus").after(restore);
+  $("studioPairCode").placeholder="Pairing or recovery code from Studio";
   const demo=!globalThis.chrome?.runtime?.id;
+  if(demo){$("studioBridgeStatus").textContent="Extension preview only. Open the installed FlowPilot side panel in Chrome to connect.";$("studioRefresh").disabled=true;$("studioPair").disabled=true;$("studioRestoreConnection").disabled=true;}
   function enableActions(){
     $("studioGenerateOnce").disabled=busy||!current?.canGenerate||!$("studioGenerationConsent").checked;
     const model=$("studioRenewModel").value.trim(),credits=$("studioRenewCredits").value.trim();
@@ -18,8 +21,9 @@
   }
   function render(value){
     current=value;
-    $("studioBridgeStatus").textContent=value.connected?`Studio connected · ${String(value.status||"idle").replaceAll("_"," ")}${value.lastError?" · "+value.lastError:""}`:"Studio disconnected. Pairing does not start a generation.";
+    $("studioBridgeStatus").textContent=value.connected?`Studio connected · ${String(value.status||"idle").replaceAll("_"," ")}${value.lastError?" · "+value.lastError:""}`:`No saved Studio connection in this Chrome profile.${value.lastError?" "+value.lastError:" For an existing received job, use Restore existing connection with its recovery code. No generation has started."}`;
     $("studioSceneDetails").hidden=!value.scene;$("studioDisconnect").disabled=!value.connected;
+    $("studioRestoreConnection").hidden=value.connected;
     const reviewKey=`${value.studioJobId}:${value.authorizationHash||""}:${value.scene?.settingsReview?.reviewedAt||""}`;
     if(value.studioJobId!==lastJob||reviewKey!==lastReview){$("studioGenerationConsent").checked=false;$("studioRenewConsent").checked=false;$("studioRenewModel").value="";$("studioRenewCredits").value="";lastJob=value.studioJobId;lastReview=reviewKey;}
     $("studioRenewReview").hidden=!value.canRenew;
@@ -51,6 +55,14 @@
     render(await invoke("STUDIO_PAIR",{code}));$("studioPairCode").value="";await refresh();
   });
   action("studioRefresh",refresh);
+  action("studioRestoreConnection",async()=>{
+    if(demo)throw Error("Open the installed FlowPilot side panel first.");
+    const code=$("studioPairCode").value;
+    if(!code.trim())throw Error("Enter the recovery code for the existing Studio job.");
+    if(!await chrome.permissions.contains({origins:["http://127.0.0.1:3457/*"]})&&!await chrome.permissions.request({origins:["http://127.0.0.1:3457/*"]}))throw Error("Local Studio permission was not granted.");
+    render(await invoke("STUDIO_RESTORE_CONNECTION",{code}));$("studioPairCode").value="";$("studioGenerationConsent").checked=false;
+    panel.notice("Existing connection restored. The same job and reference are preserved; no generation started. Review and renew this unused front job before generating.");await refresh();
+  });
   action("studioDisconnect",async()=>{render(await invoke("STUDIO_DISCONNECT"));$("studioGenerationConsent").checked=false;});
   $("studioGenerationConsent").addEventListener("change",enableActions);
   for(const id of ["studioRenewModel","studioRenewCredits","studioRenewConsent"])$(id).addEventListener(id==="studioRenewConsent"?"change":"input",()=>{$("studioRenewConsent").checked=id==="studioRenewConsent"?$(id).checked:false;enableActions();});

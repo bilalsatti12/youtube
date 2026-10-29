@@ -6,7 +6,7 @@ const { MASTER_SLOTS } = require('./visual-proof-plan');
 
 const EXTENSION_VERSION = '1.3.1';
 const ADAPTER_VERSION = 1;
-const ADAPTER_BUILD = 'aru-r2-renewal-2026-10-29';
+const ADAPTER_BUILD = 'aru-r2-recovery-2026-10-29';
 const TARGET_KINDS = ['story_scene','character_reference'];
 const SETTINGS_REVIEW_MAX_AGE = 15*60*1000;
 const ACTIVE_STATES = ['queued','received','running','completed','needs_review','importing'];
@@ -21,7 +21,7 @@ const CAPABILITIES = {
 class FlowPilotService {
   constructor(db,scenes,options={}) {
     this.db=db; this.scenes=scenes;this.dataRoot=options.dataRoot||scenes.dataRoot;
-    this.clock=options.clock||(()=>Date.now());this.challenge=null;this.serial=Promise.resolve();
+    this.clock=options.clock||(()=>Date.now());this.challenge=null;this.restoreChallenge=null;this.serial=Promise.resolve();
     this.recovery=this.db.executeQuery("UPDATE flowpilot_jobs SET state='needs_review',last_error='Studio restarted during image import. Inspect the existing scene; no automatic resubmission or overwrite.',updated_at=? WHERE state='importing'",[this.now()]);
   }
   now() {return new Date(this.clock()).toISOString();}
@@ -38,10 +38,67 @@ class FlowPilotService {
     if(!/^chrome-extension:\/\/[a-p]{32}$/.test(origin||'')) error('Chrome extension origin required',403);
     const challenge=this.challenge;
     if(!challenge || challenge.expires<this.clock() || ++challenge.attempts>8 || !equal(challenge.hash,hash(String(input.code||'')))) error('Pairing code invalid or expired. Create a new code in Studio.',403);
-    this.challenge=null;
-    const token=crypto.randomBytes(32).toString('hex'),pair={id:crypto.randomUUID(),origin,tokenHash:hash(token),createdAt:this.now(),lastSeenAt:this.now(),expiresAt:new Date(this.clock()+30*86400000).toISOString(),version:EXTENSION_VERSION,adapterVersion:ADAPTER_VERSION,adapterBuild:input.adapterBuild===ADAPTER_BUILD?ADAPTER_BUILD:null};
-    await this.db.setSetting('flowpilot_pairing',JSON.stringify(pair),'Local paired extension identity; token hash only');
-    return {pairId:pair.id,token};
+    return this.locked(async()=>{
+      if(await this.db.getRow("SELECT id FROM flowpilot_jobs WHERE state IN ('queued','received','running','completed','needs_review','importing') LIMIT 1"))error('An active job preserves the existing pairing. Restore its connection instead of replacing the pair.');
+      if(this.challenge!==challenge||challenge.expires<=this.clock())error('Pairing code changed or expired; request the current code.',403);
+      this.challenge=null;
+      const token=crypto.randomBytes(32).toString('hex'),pair={id:crypto.randomUUID(),origin,tokenHash:hash(token),createdAt:this.now(),lastSeenAt:this.now(),expiresAt:new Date(this.clock()+30*86400000).toISOString(),version:EXTENSION_VERSION,adapterVersion:ADAPTER_VERSION,adapterBuild:input.adapterBuild===ADAPTER_BUILD?ADAPTER_BUILD:null};
+      await this.db.setSetting('flowpilot_pairing',JSON.stringify(pair),'Local paired extension identity; token hash only');
+      return {pairId:pair.id,token};
+    });
+  }
+  async currentPair(pair) {
+    const latest=await this.pairing();
+    if(!latest||latest.id!==pair?.id||latest.origin!==pair?.origin||!equal(latest.tokenHash,pair?.tokenHash)||!Number.isFinite(Date.parse(latest.expiresAt))||Date.parse(latest.expiresAt)<=this.clock())error('The paired active connection changed or expired; preserve the existing job and inspect its connection.',401);
+    return latest;
+  }
+  async restoreContext(id) {
+    const rawPair=await this.db.getSetting('flowpilot_pairing'),pair=JSON.parse(rawPair||'null');
+    const row=await this.db.getRow('SELECT * FROM flowpilot_jobs WHERE id=?',[id]);if(!row)error('FlowPilot job not found',404);
+    const job=this.parse(row),empty=value=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===0;
+    if(!pair||!/^chrome-extension:\/\/[a-p]{32}$/.test(pair.origin||'')||!Number.isFinite(Date.parse(pair.expiresAt))||Date.parse(pair.expiresAt)<=this.clock()||!Number.isFinite(Date.parse(pair.lastSeenAt))||this.clock()-Date.parse(pair.lastSeenAt)<=30000)error('Connection restoration requires the existing nonexpired pair with a stale heartbeat.');
+    if(job.target_kind!=='character_reference'||job.state!=='received'||job.pair_id!==pair.id||!job.extension_job_id||!empty(job.receipt)||!empty(job.result)||job.last_error!==null)error('Only the same unused received character job without receipt, result or error can restore its connection.');
+    const {contractHash,...frozen}=job.contract;
+    if(contractHash!==job.contract_hash||hash(JSON.stringify(frozen))!==contractHash||job.contract.pairId!==pair.id||job.contract.authorization?.generation!==true||job.contract.authorization?.rightsConfirmed!==true||job.contract.authorization?.requirementsApproved!==true)error('The frozen received character request is not intact.');
+    await this.revalidate(job);
+    return {rawPair,pair,row,job};
+  }
+  async connectionRecoveryCode(id,input={}) {
+    if(input.confirmRestore!==true||typeof input.flowProjectId!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(input.flowProjectId))error('Explicitly confirm restoration of this existing unused job connection and its exact authorized Flow project ID.',400);
+    return this.locked(async()=>{
+      const context=await this.restoreContext(id),code=crypto.randomBytes(16).toString('hex');
+      this.restoreChallenge={hash:hash(code),expires:this.clock()+300000,attempts:0,id,flowProjectId:input.flowProjectId,origin:context.pair.origin,rawPair:context.rawPair,rawJob:JSON.stringify(context.row)};
+      return {code,expiresAt:new Date(this.restoreChallenge.expires).toISOString(),jobId:id,flowProjectId:input.flowProjectId,extensionOrigin:context.pair.origin};
+    });
+  }
+  async checkedRestore(input,origin) {
+    this.checkVersion(input);
+    const challenge=this.restoreChallenge;
+    if(!challenge||challenge.origin!==origin||challenge.expires<=this.clock()||++challenge.attempts>8||!equal(challenge.hash,hash(String(input.code||''))))error('Connection recovery code is invalid, expired or belongs to another extension.',403);
+    if(input.adapterBuild!==ADAPTER_BUILD||!Array.isArray(input.supportedTargetKinds)||!input.supportedTargetKinds.includes('character_reference'))error('Reload the updated character connection-recovery adapter first.',400);
+    const context=await this.restoreContext(challenge.id);
+    if(context.rawPair!==challenge.rawPair||JSON.stringify(context.row)!==challenge.rawJob)error('The saved pairing or job changed after recovery review; keep the existing work.');
+    return {...context,challenge};
+  }
+  async restorePreview(input,origin) {
+    return this.locked(async()=>{const context=await this.checkedRestore(input,origin);return {pairId:context.pair.id,flowProjectId:context.challenge.flowProjectId,job:this.publicJob(context.job)};});
+  }
+  async restoreConnection(input,origin) {
+    return this.locked(async()=>{
+      const context=await this.checkedRestore(input,origin),{job,pair,row,challenge}=context;
+      if(input.confirmUnused!==true||input.attemptedAt!==null||input.queueEntries!==0||input.jobId!==job.id||input.flowProjectId!==challenge.flowProjectId)error('The extension must confirm its preserved unused job, authorized Flow project and empty matching native queue.',400);
+      const external=this.identity(job,pair,input);
+      if(external!==job.extension_job_id)error('The preserved native job identity changed.',403);
+      // A lost acknowledgement must never mint another credential from this code.
+      this.restoreChallenge=null;
+      const token=crypto.randomBytes(32).toString('hex'),at=this.now();
+      const recoveries=pair.connectionRecoveries===undefined?[]:pair.connectionRecoveries;
+      if(!Array.isArray(recoveries))error('Connection recovery audit is invalid.');
+      const restored={...pair,tokenHash:hash(token),lastSeenAt:at,adapterBuild:ADAPTER_BUILD,supportedTargetKinds:this.supportedKinds(input),connectionRecoveries:[...recoveries,{restoredAt:at,jobId:job.id,contractHash:job.contract_hash,extensionJobId:external,flowProjectId:challenge.flowProjectId}]};
+      const result=await this.db.executeQuery("UPDATE settings SET value=?,updated_at=datetime('now') WHERE key='flowpilot_pairing' AND value=? AND EXISTS (SELECT 1 FROM flowpilot_jobs WHERE id=? AND target_kind='character_reference' AND state='received' AND pair_id=? AND contract_hash=? AND extension_job_id=? AND contract=? AND reference_files=? AND receipt=? AND result=? AND updated_at=? AND last_error IS NULL)",[JSON.stringify(restored),challenge.rawPair,job.id,pair.id,job.contract_hash,external,row.contract,row.reference_files,row.receipt,row.result,row.updated_at]);
+      if(result.changes!==1)error('Pairing or job changed during connection restoration; no retry or generation was started.');
+      return {pairId:pair.id,token,restored:true,flowProjectId:challenge.flowProjectId,job:this.publicJob(job)};
+    });
   }
   async authenticate(token,origin) {
     const pair=await this.pairing();
@@ -253,6 +310,7 @@ class FlowPilotService {
   async renewAuthorization(pair,id,input={}) {
     if(['confirmUnused','settingsReviewed','authorizeCreditUse','rightsConfirmed','requirementsApproved'].some(key=>input[key]!==true))error('Explicit unused-job confirmation, current settings review and one-image credit/rights authorization are required',400);
     return this.locked(async()=>{
+      await this.currentPair(pair);
       const job=await this.getJob(id),external=this.identity(job,pair,input);
       const empty=value=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===0;
       if(job.target_kind!=='character_reference'||job.state!=='received'||!job.extension_job_id||job.extension_job_id!==external||!empty(job.receipt)||!empty(job.result)||job.last_error!==null)error('Only an unused received character job without a receipt, result or error can renew authorization. Inspect existing work; never resubmit it.');
@@ -274,14 +332,16 @@ class FlowPilotService {
   }
   async poll(pair,input) {
     this.checkVersion(input);
-    const latest=await this.pairing();if(latest?.id!==pair.id)error('Pairing was replaced',401);
+    const rawPair=await this.db.getSetting('flowpilot_pairing'),latest=JSON.parse(rawPair||'null');
+    if(!latest||latest.id!==pair?.id||latest.origin!==pair?.origin||!equal(latest.tokenHash,pair?.tokenHash)||!Number.isFinite(Date.parse(latest.expiresAt))||Date.parse(latest.expiresAt)<=this.clock())error('Pairing was replaced or its connection credential changed',401);
     const supportedTargetKinds=Array.isArray(input.supportedTargetKinds)?TARGET_KINDS.filter(kind=>input.supportedTargetKinds.includes(kind)):['story_scene'];
-    await this.db.setSetting('flowpilot_pairing',JSON.stringify({...latest,lastSeenAt:this.now(),supportedTargetKinds,adapterBuild:input.adapterBuild===ADAPTER_BUILD?ADAPTER_BUILD:null}),'Local paired extension identity; token hash only');
+    const refreshed=await this.db.executeQuery("UPDATE settings SET value=?,updated_at=datetime('now') WHERE key='flowpilot_pairing' AND value=?",[JSON.stringify({...latest,lastSeenAt:this.now(),supportedTargetKinds,adapterBuild:input.adapterBuild===ADAPTER_BUILD?ADAPTER_BUILD:null}),rawPair]);
+    if(refreshed.changes!==1)error('Pairing changed during heartbeat; preserve the existing job.',401);
     const row=await this.db.getRow('SELECT * FROM flowpilot_jobs WHERE pair_id=? AND state IN (\'queued\',\'received\',\'running\',\'completed\',\'needs_review\') ORDER BY created_at LIMIT 1',[pair.id]);
     if(row&&!supportedTargetKinds.includes(row.target_kind||'story_scene'))return {job:null,blocked:true,message:'This installed client does not support the active request target. Reload the adapted extension; no generation was dispatched.'};
     if(row) {
       try {const job=this.parse(row);await this.revalidate(job);if(job.target_kind==='character_reference'&&input.submissionJobId===job.id)this.assertFreshSettings(job);}
-      catch {await this.db.executeQuery('UPDATE flowpilot_jobs SET state=\'needs_review\',last_error=?,updated_at=? WHERE id=?',['Scene or references changed. Resolve the request and prepare current requirements; do not resubmit.',this.now(),row.id]);return {job:null,blocked:true,message:'Scene or approved references changed. Review this request in Studio.'};}
+      catch {await this.db.executeQuery('UPDATE flowpilot_jobs SET state=\'needs_review\',last_error=?,updated_at=? WHERE id=? AND state=? AND contract_hash=?',['Scene or references changed. Resolve the request and prepare current requirements; do not resubmit.',this.now(),row.id,row.state,row.contract_hash]);return {job:null,blocked:true,message:'Scene or approved references changed. Review this request in Studio.'};}
     }
     return {job:row?this.parse(row).contract:null,jobState:row?.state||null};
   }
@@ -297,6 +357,7 @@ class FlowPilotService {
   }
   async updateStatus(pair,id,input={}) {
     return this.locked(async()=>{
+      await this.currentPair(pair);
       const job=await this.getJob(id),external=this.identity(job,pair,input);
       if(!['received','running','completed','needs_review','failed'].includes(input.status))error('Unsupported FlowPilot status',400);
       if(job.state==='imported_pending_review')return this.publicJob(job);
@@ -317,6 +378,7 @@ class FlowPilotService {
     });
   }
   async reference(pair,id,referenceId) {
+    await this.currentPair(pair);
     const job=await this.getJob(id);if(job.pair_id!==pair.id || !ACTIVE_STATES.includes(job.state))error('Reference is not available for this paired active job',403);
     await this.revalidate(job);
     const ref=job.referenceFiles.find(item=>item.id===referenceId);if(!ref)error('Reference not found',404);
@@ -324,6 +386,7 @@ class FlowPilotService {
   }
   async importResult(pair,id,identity,file) {
     return this.locked(async()=>{
+      await this.currentPair(pair);
       const job=await this.getJob(id),external=this.identity(job,pair,identity);
       if(!Buffer.isBuffer(file.buffer)||!file.buffer.length || file.buffer.length>30*1024*1024)error('Import a PNG/JPEG/WebP image up to 30 MB',400);
       const sha256=hash(file.buffer);

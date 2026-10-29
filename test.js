@@ -38,6 +38,7 @@ class SystemTest {
       { name: 'Character Front Revision Plan', test: () => require('./scripts/tests/character-front-plan').characterFrontPlanTests() },
       { name: 'FlowPilot Local Integration', test: () => require('./scripts/tests/flowpilot-integration').flowpilotIntegrationTests() },
       { name: 'FlowPilot Character Reference Jobs', test: () => require('./scripts/tests/flowpilot-character-reference').flowpilotCharacterReferenceTests() },
+      { name: 'FlowPilot Existing Connection Recovery', test: () => require('./scripts/tests/flowpilot-connection-recovery').flowpilotConnectionRecoveryTests() },
       { name: 'Character Reference UI Safety', test: () => require('./scripts/tests/character-reference-ui').characterReferenceUITests() },
       { name: 'FlowPilot Non Spending Readiness', test: () => require('./scripts/tests/flowpilot-readiness').flowpilotReadinessTests() },
       { name: 'Narration Reliability and Recovery', test: () => this.testNarrationReliability() },

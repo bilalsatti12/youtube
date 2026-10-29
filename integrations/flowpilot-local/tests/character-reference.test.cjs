@@ -191,7 +191,7 @@ test('character validation requires a reviewed exact model, finite credit estima
 
 test('character receive advertises support and stays non-spending with narrow safe status',async()=>{
   const h=await harness(),summary=await h.bridge.poll();
-  assert.equal(h.enqueues,0);assert.equal(h.ticks,0);assert.equal(summary.status,'received');assert.equal(summary.canGenerate,true);assert.equal(summary.adapterBuild,'aru-r2-renewal-2026-10-29');
+  assert.equal(h.enqueues,0);assert.equal(h.ticks,0);assert.equal(summary.status,'received');assert.equal(summary.canGenerate,true);assert.equal(summary.adapterBuild,'aru-r2-recovery-2026-10-29');
   assert.match(summary.scene.label,/Aru r2 front revision/);assert.equal(summary.scene.prompt,characterContract().prompt);
   for(const request of h.requests.filter(row=>/\/(pair|poll)$/.test(row.url))){
     const payload=JSON.parse(request.init.body),advertised=payload.supportedTargetKinds;
