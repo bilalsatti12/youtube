@@ -7,10 +7,17 @@
     const load=async key=>(await chrome.storage.local.get(key))[key];
     const store=async(key,value)=>chrome.storage.local.set({[key]:value});
     async function connection(){const value=await load(S.CONNECTION);if(!value||!S.id(value.pairId)||typeof value.token!=="string"||!value.token)throw Error("Pair FlowPilot with Studio first.");return value;}
-    async function request(route,{method="POST",body,raw=false,headers={}}={},pair){
+    async function request(route,{method="POST",body,raw=false,binary=false,headers={}}={},pair){
       const auth=pair||await connection();
       const response=await fetch(S.BASE+S.PATH+route,{method,headers:{...(raw?{}:{"Content-Type":"application/json"}),Authorization:`Bearer ${auth.token}`,...headers},body:body===undefined?undefined:raw?body:JSON.stringify(body),credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",cache:"no-store",signal:AbortSignal.timeout(20000)});
-      if(raw&&method==="GET"){if(!response.ok)throw Error("Studio reference transfer was refused. Refresh the scene authorization.");return response;}
+      if(binary){
+        if(!response.ok){
+          const payload=await response.json().catch(()=>({}));
+          const reason=payload.error==="Only the paired Chrome extension may use the bridge"?"; extension origin was not accepted":payload.error==="Extension origin is not paired"?"; extension pairing origin changed":"";
+          throw Error(`Studio reference transfer was refused (HTTP ${response.status}${reason}). Keep the existing job and pairing; inspect its authorization before any manual retry.`);
+        }
+        return response;
+      }
       let payload;try{payload=await response.json();}catch{throw Error("Studio returned an invalid bridge response.");}
       if(!response.ok||payload.success===false)throw Error(response.status===401||response.status===403?"Studio pairing or scene authorization expired. Re-pair before continuing.":"Studio refused this scene operation. Review its current scene status.");
       return payload.result;
@@ -89,7 +96,9 @@
       await assertTarget();
       const assetIds=[];
       for(const reference of contract.references){
-        const response=await request(`/jobs/${encodeURIComponent(contract.id)}/references/${encodeURIComponent(reference.id)}`,{method:"GET",raw:true});
+        // Privileged Chrome extension GETs can omit Origin. A JSON POST keeps the
+        // same narrow endpoint and strict paired-Origin/token checks intact.
+        const response=await request(`/jobs/${encodeURIComponent(contract.id)}/references/${encodeURIComponent(reference.id)}`,{method:"POST",body:{},binary:true});
         if(Number(response.headers.get("content-length"))>S.MAX_REFERENCE)throw Error("A reference exceeds FlowPilot's 8 MB limit; attach a reviewed smaller reference manually.");
         const bytes=await response.arrayBuffer();
         if(bytes.byteLength!==reference.size||bytes.byteLength>S.MAX_REFERENCE||await S.sha256(bytes,crypto)!==reference.sha256)throw Error("A Character Master or previous-scene reference changed. Refresh the authorized scene.");
