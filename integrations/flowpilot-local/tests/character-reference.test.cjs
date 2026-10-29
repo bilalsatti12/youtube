@@ -23,8 +23,8 @@ function characterContract(){
 }
 async function harness(options={}){
   const storage={},assetRows=[],requests=[],state=C.initialState(),downloads=[];
-  let enqueues=0,ticks=0,current=characterContract(),jobState='running',blocked=false,offline=false,serverImported=false;
-  const chrome={runtime:{id:'a'.repeat(32)},storage:{local:{get:async key=>({[key]:structuredClone(storage[key])}),set:async value=>{Object.assign(storage,structuredClone(value));if(options.renewStorageAckLost&&value[S.JOBS]&&value[S.PENDING])throw Error('DISPOSABLE final renewal storage acknowledgement lost');},remove:async keys=>{for(const key of Array.isArray(keys)?keys:[keys])delete storage[key];}}},downloads:{search:async query=>downloads.filter(item=>item.id===query.id)}};
+  let enqueues=0,ticks=0,writes=0,current=characterContract(),jobState='queued',blocked=false,offline=false,serverImported=false;
+  const chrome={runtime:{id:'a'.repeat(32)},storage:{local:{get:async key=>({[key]:structuredClone(storage[key])}),set:async value=>{writes++;Object.assign(storage,structuredClone(value));if(options.renewStorageAckLost&&value[S.JOBS]&&value[S.PENDING])throw Error('DISPOSABLE final renewal storage acknowledgement lost');},remove:async keys=>{writes++;for(const key of Array.isArray(keys)?keys:[keys])delete storage[key];}}},downloads:{search:async query=>downloads.filter(item=>item.id===query.id)}};
   const json=value=>new Response(JSON.stringify({success:true,result:value}),{status:200,headers:{'Content-Type':'application/json'}});
   const fetch=async(url,init)=>{
     requests.push({url,init});
@@ -49,14 +49,14 @@ async function harness(options={}){
       if(options.referenceDenied)return new Response(JSON.stringify({error:'Only the paired Chrome extension may use the bridge'}),{status:403,headers:{'Content-Type':'application/json'}});
       return new Response(options.badReference?Buffer.from('changed fixture'):reference,{status:200,headers:{'Content-Length':String(reference.length)}});
     }
-    if(url.endsWith('/status'))return json(serverImported?{state:'imported_pending_review'}:{saved:true});
+    if(url.endsWith('/status')){if(!serverImported)jobState=JSON.parse(init.body).status;return json(serverImported?{state:'imported_pending_review'}:{saved:true});}
     if(url.endsWith('/result')){serverImported=true;return options.importAckLost?new Response('DISPOSABLE lost JSON acknowledgement',{status:200}):json({masterId:target.masterId,revision:2,slot:'front',approved:false,state:'imported_pending_review'});}
     throw Error('Unknown offline bridge route');
   };
   const bridge=create({chrome,fetch,crypto:crypto.webcrypto,assets:{put:async asset=>assetRows.push(asset)},core:C,studio:S,getState:()=>state,
     assertTarget:async()=>{},enqueueSingle:async job=>{enqueues++;if(options.failEnqueue)throw Error('DISPOSABLE uncertain queue acknowledgement');state.jobs.unshift(job);return {jobId:job.id};},tick:async()=>{ticks++;}});
   await bridge.pair('disposable-code');
-  return {bridge,storage,requests,assetRows,state,downloads,get enqueues(){return enqueues;},get ticks(){return ticks;},
+  return {bridge,storage,requests,assetRows,state,downloads,get enqueues(){return enqueues;},get ticks(){return ticks;},get writes(){return writes;},
     setContract:value=>current=value,setJobState:value=>jobState=value,setBlocked:()=>{current=null;blocked=true;},setOffline:()=>offline=true};
 }
 async function receiveAndGenerate(options={}){
@@ -201,6 +201,25 @@ test('character receive advertises support and stays non-spending with narrow sa
   const status=JSON.parse(h.requests.find(row=>row.url.endsWith('/status')).init.body);
   assert.deepEqual(status.target,target);assert.equal(status.productionId,undefined);assert.equal(status.sceneId,undefined);
   assert.doesNotMatch(JSON.stringify(summary),/disposable-pairing-value|Authorization|cookies/);
+});
+
+test('missing character history cannot be recreated from a previously received or attempted server job',async()=>{
+  for(const serverState of ['received','running','completed','needs_review','cancelled',null,undefined]){
+    const h=await harness();h.setJobState(serverState);const before=JSON.stringify(h.storage),writes=h.writes;
+    await assert.rejects(h.bridge.poll(),/Saved character job history is missing/);
+    assert.equal(JSON.stringify(h.storage),before);assert.equal(h.writes,writes);assert.equal(h.storage[S.JOBS],undefined);assert.equal(h.storage[S.PENDING],undefined);
+    assert.equal(h.requests.filter(row=>row.url.endsWith('/status')).length,0);assert.equal(h.enqueues,0);assert.equal(h.ticks,0);assert.equal(h.assetRows.length,0);
+  }
+});
+
+test('a fresh queued character request cannot fabricate unused history over any existing native identity',async()=>{
+  for(const status of ['pending','running','needs_review','complete','generated','skipped']){
+    const h=await harness();h.state.jobs.push({id:'studio_character_job_fixture',status,results:[]});
+    const before=JSON.stringify(h.storage),queue=JSON.stringify(h.state.jobs),writes=h.writes;
+    await assert.rejects(h.bridge.poll(),/Saved character job history is missing/);
+    assert.equal(JSON.stringify(h.storage),before);assert.equal(JSON.stringify(h.state.jobs),queue);assert.equal(h.writes,writes);
+    assert.equal(h.requests.filter(row=>row.url.endsWith('/status')).length,0);assert.equal(h.enqueues,0);assert.equal(h.ticks,0);assert.equal(h.assetRows.length,0);
+  }
 });
 
 test('explicit character generation transfers exact parent bytes and reserves the original queue once',async()=>{
