@@ -1,0 +1,61 @@
+{
+  "title":"Mind Decode US FlowPilot Job Reconciliation",
+  "subtitle":"Confirmed timeline blocker aur safe next step",
+  "date":"29 October 2026",
+  "snapshot":"4:54 PM PKT on 29 October 2026",
+  "applicationBaseline":"5a2920f34ef9fe3a2e21b2b0a85461fb0ef2647f",
+  "language":"Roman Urdu with English technical names",
+  "pages":[
+    {
+      "heading":"1 Confirmed result aur current job",
+      "blocks":[
+        {"type":"p","text":"Existing Aru r2 front job ka confirmed stop reason generation_monitor_timeout hai. FlowPilot ne preparation ke baad submit action record kiya, lekin monitoring deadline ke andar naya completed result detect nahi hua. Worker phir needs_review mein pause ho gaya. Native image download stage start nahi hui aur Studio mein r2 import nahi hua."},
+        {"type":"p","text":"Creator ke actual queue aur activity exports ko same native job ID, Studio job ID aur fresh Studio ledger ke saath match kiya gaya. Dono exports current installed UI se hain: preview false, extension 1.3.1, UI build exports-2026-10-29. Snapshot 29 October 2026 ko 4:54 PM PKT ka hai."},
+        {"type":"table","headers":["Field","Confirmed value"],"widths":[2.1,4.8],"rows":[["Existing job status","needs_review; queue paused"],["Current run submissions","1 recorded submission"],["Detected result count","0; results list empty"],["Completion timestamp","null"],["Native download armed","false"],["Saved Studio receipt","null; export ne Chrome history revalidate nahi ki"],["Imported artwork","false; r2 assets aur approval empty"],["Studio ledger receipt and result","Dono empty objects hain"]]},
+        {"type":"h2","text":"Exact native error"},
+        {"type":"p","text":"Generation monitoring timed out. Check Flow; the tool will not submit it again automatically."},
+        {"type":"p","text":"JSON export diagnostic data hai; ismein image bytes nahi hoti. Actual r2 image download na hone ki observed wajah yeh hai ke worker ko completed result nahi mila aur download arm hi nahi hua. Timeout apne aap provider rejection ya successful generation prove nahi karta."},
+        {"type":"source","text":"Evidence A: creator queue export at 4:41:38 PM PKT. Evidence B: creator activity export at 4:52:44 PM PKT. Evidence C: local read-only ledger reconciliation at 4:54:46 PM PKT."}
+      ]
+    },
+    {
+      "heading":"2 Actual attempt ki confirmed timeline",
+      "blocks":[
+        {"type":"p","text":"Neeche ke tamam events 29 October 2026 ke hain aur Asia Karachi time yani PKT mein dikhaye gaye hain. Har event same existing native job ID se associated hai. Earlier acknowledgement problem aur later monitoring timeout alag stages hain."},
+        {"type":"table","headers":["Waqt PKT","Native event","Meaning"],"widths":[1.45,1.8,3.65],"rows":[["1:19:42.322 PM","Preparation acknowledgement uncertain","Job reserve hui lekin initial preparation acknowledgement uncertain thi; queue review mein ruki."],["2:21:58.430 PM","Preparing","Creator-approved continuation ne isi reserved job ki preparation continue ki."],["2:22:07.201 PM","Prepared","Preparation complete hui aur job existing submission boundary ke liye ready thi."],["2:22:09.738 PM","Submitted log","Worker ne submit action record kiya aur new result monitor karna start kiya."],["2:42:09.276 PM","Generation monitor timeout","Completed result detect nahi hua; worker ne review stop record kiya."]]},
+        {"type":"p","text":"Durable submittedAt marker 2:22:09.192 PM tha. Timeout is marker ke 20 minutes aur 84 milliseconds baad hua. Submitted log ka timestamp marker ke thora baad hai, is liye displayed log se duration round karke taqreeban 20 minutes hai."},
+        {"type":"p","text":"Retained activity export mein ek submitted event hai. Result-detected, generation-ready ya result-download ka event nahi hai. Queue export bhi resultCount 0, completedAt null aur nativeDownloadArmed false dikhata hai. Current run ka submission counter 1 hai; yeh Google billing statement nahi hai."},
+        {"type":"h2","text":"Is timeline se kya establish hota hai"},
+        {"type":"p","text":"Later attempt preparation aur submit-action stage tak pahunchi. Current recorded stop completion monitoring par hai. Initial acknowledgement issue ko is final stop ka proof nahi maana gaya. Submitted status ek local action record hai; logs mein Google provider acceptance ID ya successful provider acknowledgement nahi hai."},
+        {"type":"source","text":"Evidence B: five retained job-correlated events; logsTruncated false. Yeh flag export ki limit batata hai aur deleted ya older unavailable history ki guarantee nahi deta."}
+      ]
+    },
+    {
+      "heading":"3 Verified evidence aur remaining uncertainty",
+      "blocks":[
+        {"type":"h2","text":"Identity aur installed export UI"},
+        {"type":"p","text":"Queue aur activity files ka UI build, installed extension ID aur exact job scope match hain. Native ID expected Studio-derived native ID ke barabar hai; missingNativeJob false, ambiguous false aur matchingJobs 1 hai. Queue ke frozen contract, declared prompt/reference hashes aur Aru r2 front target fresh ledger se match hue."},
+        {"type":"p","text":"Export mein native prompt hash declared marker hai; raw native prompt privacy ke liye omit hai. Frozen server contract aur prompt ke hashes separately recompute karke verify hue. Saved receipt null hai; is export ko exhaustive Chrome Downloads history inspection nahi kaha gaya."},
+        {"type":"h2","text":"Provider aur reCAPTCHA"},
+        {"type":"p","text":"Earlier permitted Google Flow inspection mein Could not connect to the reCAPTCHA service warning observed hui thi. Ek read-only project refresh ke baad warning initially absent thi aur initialization ke baad wapas aayi. Koi interactive verification challenge visible nahi tha. Host-level Google aur gstatic DNS/TCP 443 checks pass hue; yeh browser reCAPTCHA service ya provider acceptance ka proof nahi hain."},
+        {"type":"table","headers":["Sawal","Evidence ka answer"],"widths":[2.8,4.1],"rows":[["Kya Google ne submission accept ki?","Unconfirmed; recorded click aur submit log acceptance proof nahi."],["Kya provider ne reject ki?","Unconfirmed; koi confirmed rejection record nahi."],["Kya reCAPTCHA exact cause thi?","Unconfirmed; warning aur timeout ke darmiyan causality establish nahi hui."],["Kya completed r2 mili?","Koi usable new result identify nahi hua. Earlier refreshed media view mein original r1 aur uploaded r1 the; Trash empty tha."],["Kya credits charge hue?","Actual billing independently unconfirmed. Historical expected-zero display billing proof nahi."]]},
+        {"type":"h2","text":"Source diagnostic gap"},
+        {"type":"p","text":"Studio sync native Queue error ko generic review text se replace karta hai, is liye ledger akela exact native stop reason nahi batata tha. Ab user-operated redacted exports ne actual generation_monitor_timeout expose kar diya hai. Is report ke liye generation, bridge ya job-state code change nahi hua."},
+        {"type":"source","text":"Evidence A, B, C. Earlier browser observations dated local evidence folder mein preserved hain; is document ki creation ne browser verification, CAPTCHA solving ya provider request perform nahi ki."}
+      ]
+    },
+    {
+      "heading":"4 Preserved records aur safe next step",
+      "blocks":[
+        {"type":"p","text":"Existing job ko needs_review aur provider outcome unconfirmed mein preserve karna accurate hai. Is reconciliation aur document creation mein naya job, retry, submit, result association, download receipt, import, artwork approval ya Master lock create nahi kiya gaya. Original r1 file aur uski provenance preserved hain."},
+        {"type":"steps","items":["Existing attempt ka outcome record aur available provider-side history se reconcile karein. Sirf timeout ki bunyaad par submission ko rejected ya complete declare na karein.","Agar genuine existing r2 result milta hai, exact request association, image bytes/hashes aur proper native download/receipt workflow verify karein. R1 duplicate ko r2 result na banayein. Imported r2 creator visual approval tak pending rahe.","Agar legitimate Google verification challenge aaye to creator normal provider UI mein complete kare. reCAPTCHA, cookies, authentication ya browser policy ko bypass ya weaken na karein.","Agar previous attempt conclusively finished without usable output establish ho jaye, future recovery ka bounded plan review karein. Har new provider submission se pehle fresh specific creator authorization, current model/settings aur known credit estimate chahiye. Abhi koi new submission authorized nahi hai."]},
+        {"type":"p","text":"Production proof proof_b0bb471c-615e-4f83-9ef7-1a07cfb4deb7 wahi seven-scene, 54-second draft hai. Approved scene artwork aur narration ke baghair render nahi hua. Nine-reference Character Master gate unchanged hai aur koi different canonical episode create nahi hui."},
+        {"type":"identities","items":[["Current Studio job","flowpilot_215e330b-15bd-41d7-9369-45b59bf45e1d"],["Native job","studio_flowpilot_215e330b-15bd-41d7-9369-45b59bf45e1d"],["Aru r2 Master","character_685e4606-63c4-406b-bd03-883168e3bd6f"],["Old preserved job","flowpilot_1e414d7f-0be9-47c0-8af8-efb1915fd5f4 remains cancelled"]]},
+        {"type":"h2","text":"Verification aur source preservation"},
+        {"type":"p","text":"Export-access change par 146 of 146 extension tests aur lint passed the. Actual creator files ke IDs, scope, hashes aur timestamps phir locally reconcile hue. Offline code checks actual provider acceptance, completed artwork ya billed credits establish nahi karte."},
+        {"type":"p","text":"Application source baseline 5a2920f34ef9fe3a2e21b2b0a85461fb0ef2647f private GitHub branch dev/inside-the-pattern par pushed aur remote-matched tha. Is report ki reviewed non-secret source summary source-only Git workflow ka hissa hai. Raw diagnostic exports, runtime SQLite, media, credentials aur private logs Git mein push nahi hote."},
+        {"type":"source","text":"Evidence A: C:/Users/HP/Downloads/flowpilot-queue.json. Evidence B: C:/Users/HP/Downloads/flowpilot-activity.json. Evidence C: temp/flowpilot-reconciliation/activity-export-reconciled.json. Export implementation: integrations/flowpilot-local/extension/lib/diagnostic-export.js; integration guide: docs/flowpilot-integration.md."}
+      ]
+    }
+  ]
+}
