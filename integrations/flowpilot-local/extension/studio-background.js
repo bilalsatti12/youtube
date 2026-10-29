@@ -4,6 +4,7 @@
   "use strict";
   function create(dependencies){
     const {chrome,fetch,crypto,assets,core,getState,assertTarget,enqueueSingle,tick,preflight,prepareContinuation,commitContinuation,pauseContinuation}=dependencies,S=dependencies.studio||root.FlowStudio;
+    const diagnostics=dependencies.diagnostics||root.FlowDiagnosticExport||(typeof module==="object"&&module.exports?require("./lib/diagnostic-export"):null);
     const load=async key=>(await chrome.storage.local.get(key))[key];
     const store=async(key,value)=>chrome.storage.local.set({[key]:value});
     async function connection(){const value=await load(S.CONNECTION);if(!value||!S.id(value.pairId)||typeof value.token!=="string"||!value.token)throw Error("Pair FlowPilot with Studio first.");return value;}
@@ -89,8 +90,8 @@
         await store(S.JOBS,records);throw Error(record.lastError);
       }
     }
-    async function postStatus(contract,record,state,error,receipt){
-      return request(`/jobs/${encodeURIComponent(contract.id)}/status`,{body:{...S.identity(contract,record.extensionJobId),status:state,...(error?{error}:{}),...(receipt?{receipt}:{})}});
+    async function postStatus(contract,record,state,error,receipt,nativeDiagnostic){
+      return request(`/jobs/${encodeURIComponent(contract.id)}/status`,{body:{...S.identity(contract,record.extensionJobId),status:state,...(error?{error}:{}),...(receipt?{receipt}:{}),...(nativeDiagnostic?{nativeDiagnostic}:{})}});
     }
     async function receipt(job,contract){
       if(!job||!["complete","generated"].includes(job.status)||job.results.length!==1||!Number.isInteger(job.results[0].downloadId)||job.results[0].downloadState!=="complete")return null;
@@ -108,11 +109,14 @@
       if(record.blocked||record.renewalPending||record.recoveryPending||record.continuationPending)return S.panelSummary(context.auth,contract,record,job,getState());
       if(!record.imported){
         const state=S.status(job,record.attemptedAt);
-        record.receipt=await receipt(job,contract)||record.receipt||null;
-        const error=["needs_review","failed"].includes(state)?"Inspect this job in the FlowPilot queue and connected Flow tab. No automatic generation retry is allowed.":null;
+        const verifiedReceipt=await receipt(job,contract);
+        record.receipt=verifiedReceipt||record.receipt||null;
+        const nativeDiagnostic=diagnostics.nativeDiagnostic(getState(),{pending:contract,record,verifiedReceipt});
+        const error=["needs_review","failed"].includes(state)?nativeDiagnostic?.error.present?nativeDiagnostic.error.message:S.REVIEW_ERROR:null;
+        record.nativeDiagnostic=nativeDiagnostic;
         record.lastError=error;
         await store(S.JOBS,records);
-        const response=await postStatus(contract,record,state,error,record.receipt),serverState=response?.state||response?.status||response?.job?.status;
+        const response=await postStatus(contract,record,state,error,record.receipt,nativeDiagnostic),serverState=response?.state||response?.status||response?.job?.status;
         if(serverState==="imported_pending_review") {record.imported=true;record.importedAt=Date.now();record.lastError=null;await store(S.JOBS,records);}
       }
       return S.panelSummary(context.auth,contract,record,job,getState());
@@ -209,7 +213,7 @@
         if(acknowledged?.acknowledged!==true||acknowledged.flowProjectId!==flowProjectId||!S.continuationPhase(contract,record,job,getState(),true))throw Error("The native preparation boundary was not acknowledged or changed.");
         const response=await request(`/jobs/${encodeURIComponent(contract.id)}/continue-preparation`,{body:{...S.identity(contract,record.extensionJobId),settingsReviewed:true,authorizeCreditUse:true,rightsConfirmed:true,requirementsApproved:true,model:message.model,expectedCredits:message.expectedCredits,preparationProof:{phase:"enqueue_ack_failed",reservedAttemptAt:record.attemptedAt,flowProjectId,submittedAt:null,results:0,baseline:0,queueEntries:1,preparationStarted:false}}});
         const next=response?.job,raw=next?.contract,audit=raw?.authorization?.preparationContinuations?.at(-1),empty=value=>!!value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length===0;
-        if(next?.id!==contract.id||next.targetKind!=="character_reference"||next.state!=="needs_review"||next.extensionJobId!==record.extensionJobId||next.contractHash!==raw?.contractHash||!empty(next.receipt)||!empty(next.result)||![S.ENQUEUE_UNCERTAINTY_ERROR,S.REVIEW_ERROR].includes(next.lastError)||raw?.contractHash===contract.contractHash||raw?.authorization?.preparationContinuationOf!==contract.contractHash||audit?.previousContractHash!==contract.contractHash||audit?.phase!=="enqueue_ack_failed"||audit?.reservedAttemptAt!==record.attemptedAt||audit?.flowProjectId!==flowProjectId||raw?.authorization?.requirementsApproved!==true||S.immutableContract(raw)!==record.immutableContract)throw Error("Studio did not preserve this exact reserved preparation and its original attempt.");
+        if(next?.id!==contract.id||next.targetKind!=="character_reference"||next.state!=="needs_review"||next.extensionJobId!==record.extensionJobId||next.contractHash!==raw?.contractHash||!empty(next.receipt)||!empty(next.result)||![S.ENQUEUE_ACK_ERROR,S.ENQUEUE_UNCERTAINTY_ERROR,S.REVIEW_ERROR].includes(next.lastError)||raw?.contractHash===contract.contractHash||raw?.authorization?.preparationContinuationOf!==contract.contractHash||audit?.previousContractHash!==contract.contractHash||audit?.phase!=="enqueue_ack_failed"||audit?.reservedAttemptAt!==record.attemptedAt||audit?.flowProjectId!==flowProjectId||raw?.authorization?.requirementsApproved!==true||S.immutableContract(raw)!==record.immutableContract)throw Error("Studio did not preserve this exact reserved preparation and its original attempt.");
         const validated=S.validateContract(raw,auth.pairId),{contractHash,...unsigned}=raw;
         S.assertFreshSettings(validated);
         if(validated.model!==message.model||validated.authorization.settingsReview.expectedCredits!==message.expectedCredits||await S.sha256(new TextEncoder().encode(JSON.stringify(unsigned)),crypto)!==contractHash||!S.continuationPhase(contract,record,job,getState(),true))throw Error("Continuation integrity or reserved native phase changed.");

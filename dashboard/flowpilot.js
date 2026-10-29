@@ -2,6 +2,22 @@
 let flowpilotState=null;
 const FLOWPILOT_VISUAL_CHECKS=['action_readable','expression_readable','character_consistent','prop_geometry','historical_setting','composition','environment_relevant','scale_legible','no_unexpected_text','distinct_scene','anatomy_objects','no_logo_or_copied_art','framing_16_9','evidence_boundary'];
 const flowpilotActive=['queued','received','running','completed','needs_review','importing'];
+function flowpilotDiagnosticTime(value) {
+  const date=Number.isSafeInteger(value)&&value>0?new Date(value):null;
+  return date&&Number.isFinite(date.getTime())?date.toISOString():'Not recorded';
+}
+function renderFlowpilotNativeDiagnostic(job) {
+  const detail=job?.nativeDiagnostic;
+  if(!detail)return job?.lastError?`<p class="danger-text" data-flowpilot-last-error>${escapeHTML(job.lastError)}</p>`:'';
+  const error=detail.error||{},stage=detail.lastKnownStage||detail.stage||'Unknown';
+  const row=(label,value)=>`<dt>${escapeHTML(label)}</dt><dd>${escapeHTML(value)}</dd>`;
+  const flag=(value,yes,no)=>value===true?yes:value===false?no:'Unknown';
+  const resultCount=Number.isSafeInteger(detail.resultCount)&&detail.resultCount>=0?String(detail.resultCount):'Unknown';
+  return `<section class="flowpilot-native-diagnostic" aria-label="Last native FlowPilot attempt"><h4>Last native FlowPilot attempt · read-only</h4>
+    ${error.present?`<p class="danger-text" data-flowpilot-last-error><strong>Native error: <code>${escapeHTML(error.code||'unrecognized_native_error')}</code></strong><br>${escapeHTML(error.message||'Native error text was withheld for privacy.')}${error.redacted?' Free text was redacted for privacy.':''}</p>`:''}
+    <dl>${row('Last known native stage',stage)}${detail.stage&&detail.stage!==stage?row('Native queue status',detail.stage):''}${row('Provider acceptance','Unconfirmed; a submission action does not prove acceptance or rejection.')}${row('Detected result count',resultCount)}${row('Native download',detail.downloadStatus||'Unknown')}${row('Download armed',flag(detail.nativeDownloadArmed,'Yes','No'))}${row('Native receipt',flag(detail.receiptAvailable,'Reported; exact receipt validation is still required for import.','No receipt reported'))}${row('Studio import',job.state==='imported_pending_review'?'Imported; creator visual review is pending.':'No imported image recorded for this job.')}${row('Submission action (UTC)',flowpilotDiagnosticTime(detail.submittedAt))}${row('Native completion (UTC)',flowpilotDiagnosticTime(detail.completedAt))}${row('Last native event (UTC)',flowpilotDiagnosticTime(detail.lastEventAt))}${row('Snapshot observed (UTC)',flowpilotDiagnosticTime(detail.observedAt))}</dl>
+    <p class="freshness">This saved diagnostic does not retry, resubmit or approve the job. Inspect any existing result in the bound Flow project before deciding on a separately authorized recovery. Manual Flow remains available.</p></section>`;
+}
 // eslint-disable-next-line no-unused-vars
 function renderCharacterReferencePanel(master) {
   const state=master.characterFlowpilot;
@@ -13,6 +29,7 @@ function renderCharacterReferencePanel(master) {
     <p data-character-connection>${state.connection.connected?'Paired extension connected':'Extension heartbeat not current'} · ${state.connection.supportedTargetKinds.includes('character_reference')?'character target supported':'updated extension reload and refresh required'}</p>${state.blockers.length?`<ul>${state.blockers.map(message=>`<li>${escapeHTML(message)}</li>`).join('')}</ul>`:''}
     <label><input type="checkbox" data-character-requirements>I reviewed this exact revision prompt and preserved reference, and confirm rights to use them.</label><div class="scene-actions"><button type="button" class="button secondary" data-character-prepare ${state.readyForPreparation?'':'disabled'}>${job?.state==='prepared'?'Show existing prepared front job':'Prepare one front job · no credit use'}</button><button type="button" class="text-button" data-character-refresh>Refresh readiness</button></div>
     ${job?`<p>Job <code>${escapeHTML(job.id)}</code> · <b data-character-job-state>${escapeHTML(job.state)}</b> · target r${master.revision} front. ${job.state==='prepared'?'Not authorized; nothing sent to Flow.':''}</p><p class="master-hash">Frozen contract SHA-256 ${escapeHTML(job.contractHash)}</p>`:'<p>No job prepared.</p>'}
+    <div data-flowpilot-native-diagnostic>${renderFlowpilotNativeDiagnostic(job)}</div>
     ${job?.state==='prepared'?`<details><summary>Review current Flow settings and authorize this one front</summary><p>Open the actual bound Flow project. Confirm standard Image / 16:9 / x1, the model and its displayed expected credit estimate. Earlier expected-zero pricing is not a current estimate. Leave Trusted Input disabled.</p><label>Model exactly as displayed<input data-character-model maxlength="120" placeholder="Read the current Flow model"></label><label>Expected credits currently displayed<input data-character-credits type="number" min="0" step="any" placeholder="Unknown until inspected"></label><label><input type="checkbox" data-character-settings-reviewed>I just inspected those actual Flow settings and the expected credit estimate.</label><label><input type="checkbox" data-character-credit-consent>I authorize exactly this one front generation and its displayed possible credit use. This does not approve artwork.</label><button type="button" class="button primary" data-character-authorize disabled>Authorize this front job for FlowPilot</button><p>After authorization, review the received target in FlowPilot and press Generate authorized front once. No automatic retry. The exact native downloaded image must be selected manually; import stays pending creator visual review.</p></details>`:''}
     ${job&&job.state!=='imported_pending_review'?'<button type="button" class="text-button" data-character-cancel>Resolve / cancel this front request</button>':''}${job?.state==='imported_pending_review'?'<p>Front imported pending review. Inspect the actual image above and record approval, feedback or a revision request. It is not a locked Master.</p>':''}</section>`;
 }
@@ -71,7 +88,7 @@ function sceneFlowpilotJob(item,scene) {
 function renderFlowpilotScene(item,scene,index) {
   const job=sceneFlowpilotJob(item,scene),protectedArt=scene.locked||scene.flowMetadata?.sceneApproved;
   const previous=index>0?item.scenes[index-1]:null;
-  return `<details class="flowpilot-scene" data-flowpilot-scene="${escapeHTML(scene.id)}" data-production-id="${escapeHTML(item.id)}" data-flowpilot-job="${escapeHTML(job?.id||'')}" data-flowpilot-imported="${escapeHTML(scene.flowMetadata?.flowpilot?.jobId||'')}"><summary>FlowPilot · <span data-flowpilot-job-status>${escapeHTML(job?.state||'not prepared')}</span>${scene.flowMetadata?.flowpilot?` · ${scene.flowMetadata.sceneApproved?'creator approved':'creator review required'}`:''}</summary><p class="danger-text" data-flowpilot-last-error ${job?.lastError?'':'hidden'}>${escapeHTML(job?.lastError||'')}</p><button type="button" class="button secondary small" data-flowpilot-preview hidden>View imported image in the scene review</button>
+  return `<details class="flowpilot-scene" data-flowpilot-scene="${escapeHTML(scene.id)}" data-production-id="${escapeHTML(item.id)}" data-flowpilot-job="${escapeHTML(job?.id||'')}" data-flowpilot-imported="${escapeHTML(scene.flowMetadata?.flowpilot?.jobId||'')}"><summary>FlowPilot · <span data-flowpilot-job-status>${escapeHTML(job?.state||'not prepared')}</span>${scene.flowMetadata?.flowpilot?` · ${scene.flowMetadata.sceneApproved?'creator approved':'creator review required'}`:''}</summary><div data-flowpilot-native-diagnostic>${renderFlowpilotNativeDiagnostic(job)}</div><button type="button" class="button secondary small" data-flowpilot-preview hidden>View imported image in the scene review</button>
     <label class="confirmation-label"><input type="checkbox" data-flowpilot-requirements ${protectedArt?'disabled':''}>I reviewed this exact prompt, character/clothing, action/expression, props, environment, lighting, framing, continuity and evidence boundary; I have rights to the references/result.</label>
     ${previous?.flowMetadata?.sceneApproved&&previous.assetType==='image'?`<label class="confirmation-label"><input type="checkbox" data-flowpilot-previous="${escapeHTML(previous.id)}">Also attach the approved preceding scene for physical continuity.</label>`:''}
     <div class="scene-actions"><button type="button" class="button secondary small" data-flowpilot-prepare ${protectedArt?'disabled':''}>Prepare scene for FlowPilot</button><button type="button" class="button primary small" data-flowpilot-authorize ${protectedArt||!flowpilotState?.connected||job?.state!=='prepared'?'disabled':''}>GENERATE VIA FLOWPILOT</button>${job&&job.state!=='imported_pending_review'?'<button type="button" class="text-button" data-flowpilot-cancel>Resolve / cancel request</button>':''}${scene.flowMetadata?.flowpilot?'<button type="button" class="text-button" data-flowpilot-reject>Reject artwork · keep asset for review</button>':''}</div><p class="freshness">Generation requires explicit credit authorization here and “Generate authorized scene once” in FlowPilot. Copy / Upload / Preview / Approve / Next remain available below.</p>
@@ -88,10 +105,15 @@ async function refreshFlowpilotConnection() {
   document.querySelectorAll('[data-flowpilot-scene]').forEach(card=>{
     const jobs=status.jobs.filter(job=>job.sceneId===card.dataset.flowpilotScene&&job.productionId===card.dataset.productionId),job=jobs.find(j=>flowpilotActive.includes(j.state))||jobs[0];
     card.querySelector('[data-flowpilot-job-status]').textContent=job?.state||'not prepared';
-    const error=card.querySelector('[data-flowpilot-last-error]');error.textContent=job?.lastError||'';error.hidden=!job?.lastError;
+    card.querySelector('[data-flowpilot-native-diagnostic]').innerHTML=renderFlowpilotNativeDiagnostic(job);
     card.querySelector('[data-flowpilot-preview]').hidden=job?.state!=='imported_pending_review'||card.dataset.flowpilotImported===job.id;
     const button=card.querySelector('[data-flowpilot-authorize]');if(button)button.disabled=!status.connected||job?.state!=='prepared'||card.querySelector('[data-flowpilot-requirements]').disabled;
     card.dataset.flowpilotJob=job?.id||'';
+  });
+  document.querySelectorAll('[data-character-reference]').forEach(card=>{
+    const job=status.jobs.find(item=>item.id===card.dataset.characterJob);if(!job)return;
+    const state=card.querySelector('[data-character-job-state]');if(state)state.textContent=job.state;
+    const detail=card.querySelector('[data-flowpilot-native-diagnostic]');if(detail)detail.innerHTML=renderFlowpilotNativeDiagnostic(job);
   });
 }
 document.addEventListener('click',async event=>{

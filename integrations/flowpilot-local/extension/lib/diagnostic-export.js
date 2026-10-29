@@ -139,6 +139,42 @@
     return {...metadata("activity",state,context,now,selection),logs:scoped.slice(-MAX_LOGS).map(log=>({at:timestamp(log.at),level:choice(log.level,["info","warn","error","success"]),jobId:id(log.jobId),...logMessage(log,jobs.get(log.jobId))})),logsTruncated:scoped.length>MAX_LOGS,
       systemLogs:system.map(log=>({at:timestamp(log.at),level:choice(log.level,["info","warn","error","success"]),event:"system",message:log.message,jobCorrelated:false})),unrelatedLogsOmitted:all.length-scoped.length-system.length};
   }
-  const api={UI_BUILD,queue,activity};root.FlowDiagnosticExport=api;
+  const stages=["pending","preparing","prepared","committing","submitted","renaming","downloading","needs_review","complete","generated","skipped","missing","unknown"];
+  const lastStages=["pending","preparing","prepared","committing","monitoring_completion","renaming","downloading","generated","complete","unknown"];
+  function sanitizeNativeDiagnostic(value){
+    if(!object(value)||value.version!==1||!id(value.studioJobId)||!id(value.nativeJobId))return null;
+    const input=value.error,known=object(input)&&input.present===true?[...errors].find(([,code])=>code===input.code):null;
+    const safeError=known?error(known[0]):object(input)&&input.present===false?error(null):error("unrecognized");
+    const flag=key=>typeof value[key]==="boolean"?value[key]:null;
+    return {version:1,studioJobId:id(value.studioJobId),nativeJobId:id(value.nativeJobId),error:safeError,
+      stage:choice(value.stage,stages)||"unknown",lastKnownStage:choice(value.lastKnownStage,lastStages)||"unknown",
+      observedAt:timestamp(value.observedAt),submittedAt:timestamp(value.submittedAt),completedAt:timestamp(value.completedAt),lastEventAt:timestamp(value.lastEventAt),
+      resultCount:integer(value.resultCount),nativeDownloadArmed:flag("nativeDownloadArmed"),downloadStatus:choice(value.downloadStatus,["not_started","in_progress","complete","interrupted","unknown"])||"unknown",
+      receiptAvailable:flag("receiptAvailable"),cachedReceiptPresent:flag("cachedReceiptPresent"),submissionOutcome:"unconfirmed"};
+  }
+  function nativeDiagnostic(state,context={},now=Date.now()){
+    const selection=select(state,context),saved=context.record,studioJobId=selection.studioJobId,nativeJobId=id(saved?.extensionJobId)||id(`studio_${studioJobId}`);
+    if(!studioJobId||selection.ambiguous||!nativeJobId)return null;
+    const job=selection.jobs.find(item=>item.id===nativeJobId),results=job?list(job.results):null;
+    if(job&&(job.studio?.contractHash!==context.pending?.contractHash||job.studio?.contractHash!==saved?.contractHash))return null;
+    const logs=list(state?.logs).filter(log=>object(log)&&log.jobId===nativeJobId&&timestamp(log.at)).sort((a,b)=>a.at-b.at);
+    const stage=job?choice(job.status,stages)||"unknown":"missing";
+    const events={preparing:"preparing",preview_preparing:"preparing",prepared:"prepared",submitted:"monitoring_completion",results_detected:"renaming",generated:"generated",downloaded:"complete"};
+    let lastKnownStage=choice(stage,lastStages)||"unknown";
+    if(lastKnownStage==="unknown"){
+      for(const log of logs){const event=events[logMessage(log,job).event];if(event)lastKnownStage=event;}
+      if(lastKnownStage==="unknown"&&timestamp(job?.submittedAt))lastKnownStage="monitoring_completion";
+    }
+    const armed=job?state?.nativeDownload?.jobId===nativeJobId:null;
+    const states=results?.map(item=>item.downloadState)||[];
+    const verified=ownFlag(context,"verifiedReceipt")?!!context.verifiedReceipt:null;
+    const downloadStatus=verified===true?"complete":states.includes("interrupted")?"interrupted":armed||stage==="downloading"||states.includes("in_progress")?"in_progress":states.length>0&&states.every(item=>item==="complete")?"complete":job&&results.length===0?"not_started":"unknown";
+    const original=error(job?.error||saved?.lastError),previous=sanitizeNativeDiagnostic(saved?.nativeDiagnostic);
+    const retain=previous?.error.present&&!previous.error.redacted&&previous.error.code!=="studio_generic_review"&&(!original.present||original.redacted||original.code==="studio_generic_review");
+    return sanitizeNativeDiagnostic({version:1,studioJobId,nativeJobId,error:retain?previous.error:original,stage,lastKnownStage,
+      observedAt:now,submittedAt:job?.submittedAt??null,completedAt:job?.completedAt??null,lastEventAt:logs.at(-1)?.at??null,resultCount:results?.length??null,
+      nativeDownloadArmed:armed,downloadStatus,receiptAvailable:verified,cachedReceiptPresent:object(saved)?!!saved.receipt:null,submissionOutcome:"unconfirmed"});
+  }
+  const api={UI_BUILD,queue,activity,sanitizeError:error,sanitizeNativeDiagnostic,nativeDiagnostic};root.FlowDiagnosticExport=api;
   if(typeof module==="object"&&module.exports)module.exports=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
