@@ -23,9 +23,17 @@ Once preparation is genuinely available, review that one scene and rights, creat
 
 ## Local contract and safeguards
 
+Character-front revision requests use an explicit `character_reference` target with Master ID/revision and front slot. They share the existing ledger, queue, receipt and import bridge. A transactional ledger migration preserves legacy scene jobs and receipts while enforcing mutually exclusive scene/character identities; no fake production or second database is created. An r2 request binds its empty proposed target snapshot, exact prompt and the actual preserved parent front hash. Canonical scene requirements remain unchanged.
+
+The Visual studio r2 card shows the exact prompt, actual r1 reference preview/download and **Prepare one front job**. Preparation is idempotent and does not dispatch a request. Before authorization, inspect current Flow Image / 16:9 / x1 settings, model and displayed credit estimate; unknown is not zero. Enter that model/estimate and explicitly confirm settings, rights and this one credit use. Changing either value clears settings review and spending consent. The server and final extension submission guard require a review no older than 15 minutes. Monitoring/import of an already-submitted result is not expired by that window.
+
+Overlapping Visual studio refresh requests preserve active prompt, feedback, comparison and credit-review controls. Explicit save/refresh actions load the current state; older asynchronous responses cannot replace a newer displayed review or its reference-inventory binding. The ordinary eight-second dashboard poll does not reload this view.
+
+After reloading the updated existing extension through permitted Chrome UI, keep its Studio panel open and refresh. The heartbeat must advertise `character_reference` support before character authorization. Older clients continue supporting scene contracts and cannot receive an unsupported front job. No new browser permissions or credentials are added. Trusted Input remains off unless separately authorized.
+
 `utils/flowpilot-service.js` owns a small ledger in the existing SQLite database. `utils/flowpilot-api.js` exposes creator controls under `/api/flowpilot/local/` and the narrow extension bridge under `/api/flowpilot/bridge/`. Bridge requests require an exact loopback Host/socket, the paired extension origin and a dedicated bearer credential. Only the token hash is stored server-side; pairing codes are short-lived and one-use. Ordinary cross-origin Studio writes remain rejected.
 
-A database constraint permits one active job globally. Requests/results retain production ID, scene ID/revision, prompt/contract hashes and the extension's durable job ID. Interrupted actions require review, never automatic resubmission. Imports use the existing `SceneRepairService` with unique exclusive files and an atomic revision/approval/lock/schedule check. Old approved files remain in place. No second image authority or database is introduced.
+A database constraint permits one active job globally across both target kinds. Requests/results retain exact target/revision, prompt/contract hashes and the extension's durable job ID. Interrupted actions require review, never automatic resubmission. Scene imports use the existing `SceneRepairService`; character imports use the existing `VisualProductionService.importMaster` with a bound target snapshot and receipt/provenance in the same asset update. Both use unique exclusive files and atomic state checks. Old approved files and imported fronts remain in place. No second image authority or database is introduced.
 
 ## Verified scope
 

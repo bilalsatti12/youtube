@@ -99,6 +99,7 @@ class VisualProductionService {
     const master=await this.master(id);
     if (!master) fail('Character Master not found',404);
     if (!MASTER_SLOTS.some(([key])=>key===slot)) fail('Unknown reference slot',400);
+    if (slot==='front' && master.lineage) return this.characterFrontPlan(id);
     const blockedReasons=[], front=master.assets.front, review=master.designReview;
     let reference=null;
     if (slot==='front') {
@@ -112,6 +113,42 @@ class VisualProductionService {
       }
     }
     return {masterId:master.id,revision:master.revision,slot,ready:!blockedReasons.length,blockedReasons,prompt:masterPrompt(master,slot),reference,liveGenerationAuthorized:false,submissionSupported:false};
+  }
+  masterSnapshotHash(master) {
+    return sha(JSON.stringify(master.snapshot));
+  }
+  async characterFrontPlan(id) {
+    const master=await this.master(id);
+    if (!master) fail('Character Master not found',404);
+    const blockedReasons=[],lineage=master.lineage;
+    if (master.status!=='proposed' || master.approval.locked===true) blockedReasons.push('Character reference generation requires an unlocked proposed revision.');
+    if (master.assets.front) blockedReasons.push('The existing front is preserved. Create a separate revision proposal before generating a changed design.');
+    let source=null;
+    const parent=lineage?.parentId && lineage.parentId!==master.id ? await this.master(lineage.parentId) : null;
+    if (!parent || parent.revision!==lineage?.parentRevision || master.revision!==parent.revision+1 || lineage.rootId!==(parent.lineage?.rootId||parent.id)) blockedReasons.push('The revision must identify its exact preserved parent Character Master and revision.');
+    else {
+      const front=parent.assets.front;
+      if (!front || front.sha256!==lineage.parentFrontSha256 || front.rightsConfirmed!==true) blockedReasons.push('The preserved parent front and its confirmed rights must match the revision source hash.');
+      else {
+        try {
+          const resolved=await fs.realpath(front.path),root=await fs.realpath(this.dataRoot);
+          if (!resolved.toLowerCase().startsWith((root+path.sep).toLowerCase())) throw new Error('outside asset root');
+          const buffer=await fs.readFile(resolved),info=await this.image(buffer);
+          if (info.sha256!==front.sha256 || buffer.length>8*1024*1024) throw new Error('changed or too large');
+          source={masterId:parent.id,revision:parent.revision,slot:'front',sha256:front.sha256,width:info.width,height:info.height,format:info.format,type:`image/${info.format}`,size:buffer.length,byteLength:buffer.length,
+            url:`/api/visual-production/masters/${encodeURIComponent(master.id)}/revision-reference`,previewUrl:`/api/visual-production/masters/${encodeURIComponent(parent.id)}/assets/front?v=${front.sha256}`,role:'preserved_parent_front_for_revision',approvalStatus:parent.status==='approved'?'approved_parent_only':'unapproved_revision_reference',canonicalForTarget:false};
+          Object.defineProperty(source,'path',{value:resolved});
+        } catch { blockedReasons.push('The exact parent reference is missing, changed, unsupported, outside Studio assets or larger than the 8 MB FlowPilot limit.'); }
+      }
+    }
+    const prompt=masterPrompt(master,'front');
+    return {kind:'character_reference',masterId:master.id,revision:master.revision,slot:'front',ready:!blockedReasons.length,blockedReasons,prompt,promptSha256:sha(prompt),targetSnapshotHash:this.masterSnapshotHash(master),source,reference:source,
+      liveGenerationAuthorized:false,canonicalMasterApproved:false,instructions:'Attach this exact preserved parent front as a historical revision reference. It is not approval of the new design. Generate only after separate explicit creator authorization for the reviewed settings and credit estimate.'};
+  }
+  async revisionReference(id) {
+    const plan=await this.characterFrontPlan(id);
+    if (!plan.source) fail('The exact preserved revision reference is unavailable.');
+    return plan.source.path;
   }
   async image(buffer, fullFrame = false) {
     if (!Buffer.isBuffer(buffer) || !buffer.length) fail('Import an actual image',400);
@@ -130,7 +167,7 @@ class VisualProductionService {
     const output = path.join(directory,`${crypto.randomUUID()}.${metadata.format === 'jpeg' ? 'jpg' : metadata.format}`);
     await fs.writeFile(output,buffer,{flag:'wx'}); return output;
   }
-  async importMaster(id,slot,file) {
+  async importMaster(id,slot,file,options={}) {
     const master = await this.master(id);
     if (!master) fail('Character Master not found',404);
     if (master.status === 'approved') fail('Approved Character Master is locked. Create a new proposal.');
@@ -139,12 +176,28 @@ class VisualProductionService {
     if (file.rightsConfirmed !== true) fail('Confirm original artwork rights',400);
     if (slot !== 'front' && !master.assets.front) fail('Import the front proposal before generating its other views/poses.');
     if (slot !== 'front' && !await this.intact(master.assets.front)) fail('The front reference is missing or changed.');
-    const info = await this.image(file.buffer);
+    const jobImport=options.expectedSnapshotHash!==undefined || options.generationEvidence!==undefined;
+    let jobPlan=null;
+    if (jobImport) {
+      if (slot!=='front' || typeof options.expectedSnapshotHash!=='string' || !options.generationEvidence || typeof options.generationEvidence!=='object' || Array.isArray(options.generationEvidence)) fail('A bound front-reference job snapshot and generation provenance are required.');
+      jobPlan=await this.characterFrontPlan(id);
+      if (!jobPlan.ready || jobPlan.targetSnapshotHash!==options.expectedSnapshotHash || this.masterSnapshotHash(master)!==options.expectedSnapshotHash) fail('Character revision or parent reference changed since job preparation. Refresh and prepare a new request.');
+      if (options.generationEvidence.referenceHashes && (!Array.isArray(options.generationEvidence.referenceHashes) || !options.generationEvidence.referenceHashes.includes(jobPlan.source.sha256))) fail('Generation provenance does not match the exact parent reference.');
+    }
+    const info = await this.image(file.buffer,jobImport);
+    if (jobImport && options.generationEvidence.sha256 && options.generationEvidence.sha256!==info.sha256) fail('Generation result hash does not match the imported bytes.');
     if (Object.entries(master.assets).some(([key,asset])=>key!==slot && asset.sha256===info.sha256)) fail('Each view/pose requires its own distinct reference image.');
     const assetPath = await this.storeImage(path.join(this.dataRoot,'character-masters',id),file.buffer,info);
     const assets = { ...master.assets };
     assets[slot] = { ...info,path:assetPath,importedAt:stamp(),rightsConfirmed:true,frontSha256:slot==='front' ? info.sha256 : master.assets.front.sha256 };
-    try { return await this.updateMasterSnapshot(master,{assets}); }
+    if (jobImport) assets[slot].generationEvidence={...options.generationEvidence,targetKind:'character_reference',masterId:master.id,masterRevision:master.revision,referenceSlot:slot,sourceMasterId:jobPlan.source.masterId,sourceMasterRevision:jobPlan.source.revision,sourceFrontSha256:jobPlan.source.sha256,creatorApproved:false};
+    try {
+      if (jobImport) {
+        const current=await this.characterFrontPlan(id);
+        if (!current.ready || current.targetSnapshotHash!==options.expectedSnapshotHash || current.source?.sha256!==jobPlan.source.sha256) fail('Character revision or parent reference changed during import.');
+      }
+      return await this.updateMasterSnapshot(master,{assets});
+    }
     catch (error) { await fs.unlink(assetPath).catch(()=>{}); throw error; }
   }
   async approveMaster(id,input) {

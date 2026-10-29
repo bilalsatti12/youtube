@@ -3,6 +3,23 @@ const path = require('path');
 const fs = require('fs').promises;
 const { Logger } = require('../utils/logger');
 
+const flowpilotLedgerSQL = name => {
+  if (!['flowpilot_jobs','flowpilot_jobs_migration'].includes(name)) throw new Error('Invalid FlowPilot ledger name');
+  return `CREATE TABLE ${name} (
+    id TEXT PRIMARY KEY, target_kind TEXT NOT NULL DEFAULT 'story_scene',
+    production_id TEXT, scene_id TEXT, scene_revision INTEGER,
+    master_id TEXT, master_revision INTEGER, reference_slot TEXT,
+    state TEXT NOT NULL, prompt_hash TEXT NOT NULL, contract_hash TEXT NOT NULL,
+    pair_id TEXT, contract TEXT NOT NULL, reference_files TEXT NOT NULL DEFAULT '[]',
+    extension_job_id TEXT, receipt TEXT NOT NULL DEFAULT '{}', result TEXT NOT NULL DEFAULT '{}',
+    last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    CHECK ((target_kind='story_scene' AND production_id IS NOT NULL AND scene_id IS NOT NULL AND scene_revision IS NOT NULL AND scene_revision>=1 AND master_id IS NULL AND master_revision IS NULL AND reference_slot IS NULL)
+      OR (target_kind='character_reference' AND production_id IS NULL AND scene_id IS NULL AND scene_revision IS NULL AND master_id IS NOT NULL AND master_revision IS NOT NULL AND master_revision>=1 AND reference_slot IS NOT NULL AND reference_slot='front')),
+    FOREIGN KEY(production_id) REFERENCES productions(id),
+    FOREIGN KEY(master_id) REFERENCES character_masters(id)
+  )`;
+};
+
 class Database {
   constructor() {
     this.dbPath = path.join(__dirname, '..', 'data', 'youtube_automation.db');
@@ -679,19 +696,30 @@ class Database {
       spec TEXT NOT NULL, assets TEXT NOT NULL DEFAULT '{}', approval TEXT NOT NULL DEFAULT '{}',
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL
     )`);
-    await this.executeQuery(`CREATE TABLE IF NOT EXISTS flowpilot_jobs (
-      id TEXT PRIMARY KEY, production_id TEXT NOT NULL, scene_id TEXT NOT NULL,
-      state TEXT NOT NULL, scene_revision INTEGER NOT NULL, prompt_hash TEXT NOT NULL,
-      contract_hash TEXT NOT NULL, pair_id TEXT, contract TEXT NOT NULL,
-      reference_files TEXT NOT NULL DEFAULT '[]', extension_job_id TEXT,
-      receipt TEXT NOT NULL DEFAULT '{}', result TEXT NOT NULL DEFAULT '{}',
-      last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-      FOREIGN KEY(production_id) REFERENCES productions(id)
-    )`);
-    await this.executeQuery('CREATE UNIQUE INDEX IF NOT EXISTS flowpilot_one_active_job ON flowpilot_jobs ((1)) WHERE state IN (\'queued\',\'received\',\'running\',\'completed\',\'needs_review\',\'importing\')');
+    await this.ensureFlowpilotLedger();
 
     // Insert default settings
     await this.insertDefaultSettings();
+  }
+
+  async ensureFlowpilotLedger() {
+    const columns=await this.getAllRows('PRAGMA table_info(flowpilot_jobs)');
+    if (!columns.length) await this.executeQuery(flowpilotLedgerSQL('flowpilot_jobs'));
+    else if (!columns.some(column=>column.name==='target_kind') || columns.find(column=>column.name==='production_id')?.notnull) {
+      // Startup-only atomic migration: retain every existing scene job and its durable receipt.
+      await this.executeQuery('BEGIN IMMEDIATE TRANSACTION');
+      try {
+        await this.executeQuery(flowpilotLedgerSQL('flowpilot_jobs_migration'));
+        const common='id,production_id,scene_id,state,scene_revision,prompt_hash,contract_hash,pair_id,contract,reference_files,extension_job_id,receipt,result,last_error,created_at,updated_at';
+        const typed=columns.some(column=>column.name==='target_kind');
+        await this.executeQuery(`INSERT INTO flowpilot_jobs_migration (${common},target_kind,master_id,master_revision,reference_slot) SELECT ${common},${typed?'target_kind,master_id,master_revision,reference_slot':"'story_scene',NULL,NULL,NULL"} FROM flowpilot_jobs`);
+        await this.executeQuery('DROP TABLE flowpilot_jobs');
+        await this.executeQuery('ALTER TABLE flowpilot_jobs_migration RENAME TO flowpilot_jobs');
+        await this.executeQuery('CREATE UNIQUE INDEX flowpilot_one_active_job ON flowpilot_jobs ((1)) WHERE state IN (\'queued\',\'received\',\'running\',\'completed\',\'needs_review\',\'importing\')');
+        await this.executeQuery('COMMIT');
+      } catch(error) {await this.executeQuery('ROLLBACK').catch(()=>{});throw error;}
+    }
+    await this.executeQuery('CREATE UNIQUE INDEX IF NOT EXISTS flowpilot_one_active_job ON flowpilot_jobs ((1)) WHERE state IN (\'queued\',\'received\',\'running\',\'completed\',\'needs_review\',\'importing\')');
   }
 
   async ensureColumns(tableName, columns) {

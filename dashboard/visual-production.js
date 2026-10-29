@@ -1,8 +1,9 @@
-/* global api, $, ui, escapeHTML, showToast, openContent, refreshContentDialog, navigator, renderFlowpilotQC */
+/* global api, $, ui, escapeHTML, showToast, openContent, refreshContentDialog, navigator, renderFlowpilotQC, renderCharacterReferencePanel */
 const visualLabel = key => key.replaceAll('_',' ');
 const visualChecks = (keys,group) => `<fieldset class="source-checklist"><legend>Personal creator review</legend>${keys.map(key=>`<label><input type="checkbox" data-${group}="${escapeHTML(key)}"> ${escapeHTML(visualLabel(key))}</label>`).join('')}</fieldset>`;
 const checkedVisual = (element,group) => Object.fromEntries([...element.querySelectorAll(`[data-${group}]`)].map(input=>[input.getAttribute(`data-${group}`),input.checked]));
 let visualStudioState;
+let visualStudioRenderVersion=0;
 const frontDecisionLabel = master => frontDesignApproved(master) ? 'front design approved' : master.designReview?.status === 'revision_requested' ? 'revision requested' : master.assets.front ? 'front review pending' : 'front image not imported';
 const frontDesignApproved = master => Boolean(master.assets.front && ((master.status==='approved'&&master.approval?.locked===true)||(master.designReview?.status==='approved'&&master.designReview.frontSha256===master.assets.front.sha256&&master.designReview.revision===master.revision)));
 function masterLockReady(card) {
@@ -41,7 +42,7 @@ function renderMasterSlot(master,slot) {
 function renderMasterCard(master,data) {
   const imported=master.slots.filter(slot=>slot.asset).length,canLock=imported===9;
   return `<article class="panel" data-master="${escapeHTML(master.id)}"><h3 tabindex="-1">${escapeHTML(master.spec.name)} · ${escapeHTML(master.status)} · r${master.revision}</h3><p class="freshness">${escapeHTML(master.id)} · ${imported}/9 imported references · ${master.status==='approved'?'Master locked':'Master not locked'}</p>
-    ${master.lineage?`<p>Revision of r${master.lineage.parentRevision} · original proposal and image preserved. Reason: ${escapeHTML(master.lineage.reason)}</p>`:''}${renderMasterFrontReview(master)}
+    ${master.lineage?`<p>Revision of r${master.lineage.parentRevision} · original proposal and image preserved. Reason: ${escapeHTML(master.lineage.reason)}</p>`:''}${renderMasterFrontReview(master)}${master.lineage?renderCharacterReferencePanel(master):''}
     <details><summary>Character identity and continuity specification</summary><p>${escapeHTML(master.spec.design)}</p><p>Proportions: ${escapeHTML(master.spec.proportions)}<br>Wardrobe/features: ${escapeHTML(master.spec.wardrobe)}<br>Palette/light: ${escapeHTML(master.spec.palette)}<br>Historical variant: ${escapeHTML(master.spec.historicalVariant)}</p></details>
     ${renderMasterComparison(master,data.masters)}
     <details class="master-revision-proposal"><summary>Create revision proposal</summary><p>This creates an empty new revision. It keeps this exact original image, revision, provenance and feedback in place. No image is regenerated and the current video proof keeps its existing Master.</p><label>Revision reason<textarea data-revision-reason rows="2" minlength="10" maxlength="1500" placeholder="Describe the specific design changes to explore"></textarea></label><label><input type="checkbox" data-revision-confirmed>I want a separate revision proposal and will review its new image before approval.</label><button type="button" class="button secondary" data-create-master-revision ${master.assets.front?'':'disabled'}>Create new revision without overwriting original</button></details>
@@ -50,23 +51,34 @@ function renderMasterCard(master,data) {
   </article>`;
 }
 async function refreshReviewedMaster(id,message) {
-  await renderVisualStudio();
+  await renderVisualStudio(true);
   const card=[...document.querySelectorAll('[data-master]')].find(item=>item.dataset.master===id);
   card?.querySelector('h3')?.focus({preventScroll:true});
   if(card) card.scrollIntoView({block:'start',behavior:'smooth'});
   showToast(message);
 }
-async function renderVisualStudio() {
+function visualStudioHasActiveControl(target) {
+  const active=document.activeElement;
+  return Boolean(active&&target.contains(active)&&active.matches('input,textarea,select,button,summary,a'));
+}
+async function renderVisualStudio(force=false) {
   const target=$('#visual-production-workspace'); if (!target) return;
+  if(!force&&visualStudioHasActiveControl(target))return;
+  const renderVersion=++visualStudioRenderVersion;
   try {
-    visualStudioState=(await api('/api/visual-production')).result;
-    const data=visualStudioState;
+    const data=(await api('/api/visual-production')).result;
+    await Promise.all(data.masters.filter(master=>master.lineage).map(async master=>{
+      try {master.characterFlowpilot=(await api(`/api/flowpilot/local/masters/${encodeURIComponent(master.id)}/front/readiness`)).result;}
+      catch(error){master.characterFlowpilot={error:error.message};}
+    }));
+    if(renderVersion!==visualStudioRenderVersion||(!force&&visualStudioHasActiveControl(target)))return;
+    visualStudioState=data;
     target.innerHTML=`<article class="panel"><p class="callout">Review the actual front design first. Front approval records its identity for continuity; the full Character Master stays proposed until nine imported references and all personal checks are approved. Changed front designs use a separate revision. Reference preparation does not generate an image or spend credits.</p>
       <details><summary>New original Character Master proposal</summary><form data-new-character class="settings-form"><label>Name<input name="name" required maxlength="100"></label>${['design','proportions','wardrobe','palette','historicalVariant'].map(key=>`<label>${visualLabel(key)}<textarea name="${key}" required maxlength="1500"></textarea></label>`).join('')}<button type="submit" class="button secondary">Save proposal</button></form></details></article>
       ${data.masters.map(master=>renderMasterCard(master,data)).join('')}
       <article class="panel"><h3>45–60 second visual proof</h3><p>The current birch-connection topic and title are provisional. Preparing a proof does not approve an episode or consume provider credits.</p><label>Character Master<select id="proof-master">${data.masters.map(m=>`<option value="${m.id}">${escapeHTML(m.spec.name)} · ${m.status}</option>`).join('')}</select></label><button type="button" class="button secondary" data-create-visual-proof>Prepare current topic in the existing scene wizard</button>
       ${data.proofs.map(proof=>`<article class="memory-entry"><h3>${escapeHTML(proof.script.title)}</h3><p>${proof.scenes.length} distinct beats · ${Math.round(proof.scenes.reduce((sum,s)=>sum+s.duration,0))}s · ${proof.scenes.filter(s=>s.flowMetadata.sceneApproved).length} approved images</p><p>${escapeHTML(proof.proofBlockers[0]||'Ready for local assembly')}</p><button type="button" class="button primary" data-open-content="${proof.id}">Open Flow wizard, thumbnails & trace →</button></article>`).join('')}</article>`;
-  } catch(error) {target.textContent=error.message;}
+  } catch(error) {if(renderVersion===visualStudioRenderVersion&&(force||!visualStudioHasActiveControl(target)))target.textContent=error.message;}
 }
 // Called by the existing scene editor in app.js.
 // eslint-disable-next-line no-unused-vars
@@ -91,7 +103,7 @@ async function uploadVisual(url,file,technicalOnly=false) {
 }
 document.addEventListener('submit',async event=>{
   if(!event.target.matches('[data-new-character]')) return; event.preventDefault();
-  try {await api('/api/visual-production/masters',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))}); await renderVisualStudio();} catch(error){showToast(error.message,'error');}
+  try {await api('/api/visual-production/masters',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))}); await renderVisualStudio(true);} catch(error){showToast(error.message,'error');}
 });
 document.addEventListener('click',async event=>{
   if (event.target.closest('.visual-proof-extras [data-go="visuals"]')) $('#content-dialog').close();
@@ -130,8 +142,8 @@ document.addEventListener('click',async event=>{
       await api(`${base}/design-review`,{method:'POST',body:JSON.stringify({...bound,action,feedback,confirmed})});
       await refreshReviewedMaster(master.id,action==='approve'?'Front design approved for continuity. Full Master remains proposed until all nine references are reviewed.':action==='request_revision'?'Revision requested and feedback saved. The original image is preserved.':'Creator feedback recorded; approval status unchanged.');return;
     }
-    if(button.hasAttribute('data-review-master')) {const card=button.closest('[data-master]'),master=visualStudioState.masters.find(item=>item.id===card.dataset.master);await api(`/api/visual-production/masters/${card.dataset.master}/review`,{method:'POST',body:JSON.stringify({checks:checkedVisual(card,'master-check'),confirmed:card.querySelector('[data-master-confirmed]').checked,reviewReferenceHash:master.reviewReferenceHash})});await renderVisualStudio();return;}
-    if(button.hasAttribute('data-create-visual-proof')) {const candidate=ui.state.intelligence.recommendations.find(item=>item.key==='birch_problem');const result=(await api('/api/visual-production/proofs',{method:'POST',body:JSON.stringify({candidateId:candidate?.id,masterId:$('#proof-master').value})})).result;await renderVisualStudio();await openContent(result.id);return;}
+    if(button.hasAttribute('data-review-master')) {const card=button.closest('[data-master]'),master=visualStudioState.masters.find(item=>item.id===card.dataset.master);await api(`/api/visual-production/masters/${card.dataset.master}/review`,{method:'POST',body:JSON.stringify({checks:checkedVisual(card,'master-check'),confirmed:card.querySelector('[data-master-confirmed]').checked,reviewReferenceHash:master.reviewReferenceHash})});await renderVisualStudio(true);return;}
+    if(button.hasAttribute('data-create-visual-proof')) {const candidate=ui.state.intelligence.recommendations.find(item=>item.key==='birch_problem');const result=(await api('/api/visual-production/proofs',{method:'POST',body:JSON.stringify({candidateId:candidate?.id,masterId:$('#proof-master').value})})).result;await renderVisualStudio(true);await openContent(result.id);return;}
     const panel=button.closest('[data-proof-id]'), id=panel.dataset.proofId, base=`/api/visual-production/proofs/${id}`; let endpoint,body;
     if(button.hasAttribute('data-proof-editorial')) {endpoint='/editorial-review';body={checks:checkedVisual(panel,'editorial-check'),confirmed:panel.querySelector('[data-editorial-confirmed]').checked};}
     if(button.hasAttribute('data-proof-attach-lessons')) {endpoint='/lessons';body={lessonIds:[...panel.querySelectorAll('[data-proof-lesson]:checked')].map(input=>input.dataset.proofLesson)};}
@@ -153,7 +165,7 @@ document.addEventListener('change',async event=>{
   }
   const file=input.files?.[0]; if(!file || !input.matches('[data-master-upload],[data-thumbnail-upload],[data-proof-audio]')) return;
   try {
-    if(input.hasAttribute('data-master-upload')) {const card=input.closest('[data-master]');if(await uploadVisual(`/api/visual-production/masters/${card.dataset.master}/assets/${input.dataset.masterUpload}`,file)) await renderVisualStudio();return;}
+    if(input.hasAttribute('data-master-upload')) {const card=input.closest('[data-master]');if(await uploadVisual(`/api/visual-production/masters/${card.dataset.master}/assets/${input.dataset.masterUpload}`,file)) await renderVisualStudio(true);return;}
     const id=$('#content-review-form').dataset.productionId;
     if(input.hasAttribute('data-thumbnail-upload')) {const card=input.closest('[data-thumbnail-brief]');if(await uploadVisual(`/api/visual-production/proofs/${id}/thumbnails/${card.dataset.thumbnailBrief}`,file)) await refreshContentDialog(id,'Thumbnail imported. Inspect the actual 160px preview before selecting.');}
     if(input.hasAttribute('data-proof-audio')) {const card=input.closest('[data-scene-card]'), technical=confirm('Is this an offline technical-test voice? OK labels it TECHNICAL ONLY; Cancel means a creator-approved recording.');if(await uploadVisual(`/api/visual-production/proofs/${id}/scenes/${card.dataset.sceneCard}/audio-import`,file,technical)) await refreshContentDialog(id,'Narration decoded; scene duration aligned. Review artwork again at the new cut length.');}
