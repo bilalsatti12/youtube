@@ -7,7 +7,7 @@ const {setImmediate}=require('node:timers');
 
 async function harness(options={}){
   const elements=new Map(),calls=[],notices=[];
-  function element(){return {value:'',checked:false,disabled:false,hidden:false,listeners:{},setAttribute(){},after(){},prepend(){},replaceChildren(){},append(){},addEventListener(type,handler){this.listeners[type]=handler;}};}
+  function element(){return {value:'',checked:false,disabled:false,hidden:false,listeners:{},parentElement:{classList:{add(){}}},setAttribute(){},after(){},replaceWith(){},prepend(){},replaceChildren(){},append(){},addEventListener(type,handler){this.listeners[type]=handler;}};}
   const get=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
   let value={connected:true,status:'received',studioJobId:'front_existing',canGenerate:false,canRenew:true,scene:{kind:'character_reference',label:'Aru r2',revision:2,prompt:'Frozen front prompt',model:'Nano Banana 2.1',fields:{},references:[{label:'Preserved r1',size:161122,sha256:'a'.repeat(64)}],settingsReview:{expectedCredits:0,reviewedAt:'2026-10-29T05:42:39Z'}}};
   let interval;
