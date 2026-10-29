@@ -14,6 +14,7 @@
   const firstPair=$("studioPair"),codeRow=firstPair.parentElement;codeRow.classList.add("wrap");firstPair.replaceWith(restore);
   const firstSetup=document.createElement("details"),setupTitle=document.createElement("summary"),setupHint=document.createElement("p");
   setupTitle.textContent="First-time Studio setup";setupHint.className="hint";setupHint.textContent="For initial setup when no received job exists. A preserved job uses Restore existing connection above.";firstSetup.append(setupTitle,setupHint,firstPair);section.append(firstSetup);
+  const localDetails=document.createElement("details");localDetails.innerHTML=`<summary>Saved Studio record · read-only</summary><p class="hint">This snapshot inspects only local job identity and safety flags. It does not change the connection, queue, authorization or artwork.</p><button id="studioInspectLocal" class="secondary" type="button">Refresh saved record details</button><pre id="studioLocalRecordOutput" class="diagnostic">Checking saved local record…</pre>`;section.append(localDetails);
   const buildLabel=$("studioBuildLabel");if(buildLabel)buildLabel.textContent="Studio recovery 2026-10-29 · adapter ready";
   $("studioPairCode").placeholder="Pairing or recovery code from Studio";
   const demo=!globalThis.chrome?.runtime?.id;
@@ -48,6 +49,10 @@
     enableActions();
   }
   async function invoke(type,data={}){if(demo)throw Error("Install or reload the adapted FlowPilot extension to pair with Studio.");return panel.api(type,data);}
+  async function inspectLocal(){
+    if(demo){$("studioLocalRecordOutput").textContent="Preview only. Open the installed FlowPilot side panel for local record inspection.";return;}
+    try{$("studioLocalRecordOutput").textContent=JSON.stringify(await invoke("STUDIO_LOCAL_DIAGNOSTICS"),null,2);}catch(error){$("studioLocalRecordOutput").textContent=error.message;}
+  }
   async function refresh(){if(polling||stopped||demo)return;polling=true;try{render(await invoke("STUDIO_POLL"));}catch(error){$("studioBridgeStatus").textContent=error.message;$("studioGenerateOnce").disabled=true;}finally{polling=false;}}
   function action(id,handler){$(id).addEventListener("click",async()=>{if(busy)return;const button=$(id);busy=true;button.disabled=true;enableActions();try{await handler();}catch(error){panel.notice(error.message,true);}finally{busy=false;button.disabled=false;enableActions();}});}
   action("studioPair",async()=>{
@@ -59,13 +64,14 @@
     render(await invoke("STUDIO_PAIR",{code}));$("studioPairCode").value="";await refresh();
   });
   action("studioRefresh",refresh);
+  action("studioInspectLocal",inspectLocal);
   action("studioRestoreConnection",async()=>{
     if(demo)throw Error("Open the installed FlowPilot side panel first.");
     const code=$("studioPairCode").value;
     if(!code.trim())throw Error("Enter the recovery code for the existing Studio job.");
     if(!await chrome.permissions.contains({origins:["http://127.0.0.1:3457/*"]})&&!await chrome.permissions.request({origins:["http://127.0.0.1:3457/*"]}))throw Error("Local Studio permission was not granted.");
     render(await invoke("STUDIO_RESTORE_CONNECTION",{code}));$("studioPairCode").value="";$("studioGenerationConsent").checked=false;
-    panel.notice("Existing connection restored. The same job and reference are preserved; no generation started. Review and renew this unused front job before generating.");await refresh();
+    panel.notice("Existing connection restored. The same job and reference are preserved; no generation started. Review and renew this unused front job before generating.");await refresh();await inspectLocal();
   });
   action("studioDisconnect",async()=>{render(await invoke("STUDIO_DISCONNECT"));$("studioGenerationConsent").checked=false;});
   $("studioGenerationConsent").addEventListener("change",enableActions);
@@ -92,5 +98,5 @@
     }catch(error){panel.notice(error.message,true);}finally{event.target.value="";}
   });
   window.addEventListener("beforeunload",()=>{stopped=true;clearInterval(interval);});
-  const interval=setInterval(refresh,5000);refresh();
+  const interval=setInterval(refresh,5000);refresh();inspectLocal();
 })();

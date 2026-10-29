@@ -11,7 +11,7 @@ async function harness(options={}){
   const get=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
   let value={connected:true,status:'received',studioJobId:'front_existing',canGenerate:false,canRenew:true,scene:{kind:'character_reference',label:'Aru r2',revision:2,prompt:'Frozen front prompt',model:'Nano Banana 2.1',fields:{},references:[{label:'Preserved r1',size:161122,sha256:'a'.repeat(64)}],settingsReview:{expectedCredits:0,reviewedAt:'2026-10-29T05:42:39Z'}}};
   let interval;
-  const context={document:{createElement:element,getElementById:get,querySelector:()=>element()},chrome:{runtime:options.demo?{}:{id:'fixture'},permissions:{contains:async()=>true,request:async()=>true}},window:{addEventListener(){}},setInterval:callback=>{interval=callback;return 1;},clearInterval(){},FlowPilotPanel:{api:async(type,data)=>{calls.push({type,data});if(type==='STUDIO_RENEW_AUTHORIZATION')value={...value,canGenerate:true,scene:{...value.scene,settingsReview:{...value.scene.settingsReview,reviewedAt:'2026-10-29T06:30:00Z'}}};if(type==='STUDIO_RESTORE_CONNECTION')value={...value,connected:true};return JSON.parse(JSON.stringify(value));},notice:(message,error)=>notices.push({message,error}),refresh:async()=>{}}};
+  const context={document:{createElement:element,getElementById:get,querySelector:()=>element()},chrome:{runtime:options.demo?{}:{id:'fixture'},permissions:{contains:async()=>true,request:async()=>true}},window:{addEventListener(){}},setInterval:callback=>{interval=callback;return 1;},clearInterval(){},FlowPilotPanel:{api:async(type,data)=>{calls.push({type,data});if(type==='STUDIO_LOCAL_DIAGNOSTICS')return {connectionStored:false,savedRecordCount:0,records:[]};if(type==='STUDIO_RENEW_AUTHORIZATION')value={...value,canGenerate:true,scene:{...value.scene,settingsReview:{...value.scene.settingsReview,reviewedAt:'2026-10-29T06:30:00Z'}}};if(type==='STUDIO_RESTORE_CONNECTION')value={...value,connected:true};return JSON.parse(JSON.stringify(value));},notice:(message,error)=>notices.push({message,error}),refresh:async()=>{}}};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../extension/studio-panel.js'),'utf8'),context);
   await new Promise(resolve=>setImmediate(resolve));
   return {get,calls,notices,refresh:async()=>{await interval();},change:async(id,event='input')=>get(id).listeners[event](),click:async id=>get(id).listeners.click(),setValue:next=>{value=next;},get value(){return value;}};
@@ -60,4 +60,12 @@ test('demo preview explicitly identifies itself and does not silently claim a di
   const h=await harness({demo:true});assert.match(h.get('studioBridgeStatus').textContent,/Extension preview only/);
   for(const id of ['studioPair','studioRestoreConnection','studioRefresh'])assert.equal(h.get(id).disabled,true);
   assert.equal(h.calls.length,0);
+});
+
+test('saved-record inspection is read-only and preserves entered code and generation consent',async()=>{
+  const h=await harness();assert.equal(h.calls.filter(row=>row.type==='STUDIO_LOCAL_DIAGNOSTICS').length,1);
+  assert.deepEqual(JSON.parse(h.get('studioLocalRecordOutput').textContent),{connectionStored:false,savedRecordCount:0,records:[]});
+  h.get('studioPairCode').value='disposable-entered-code';h.get('studioGenerationConsent').checked=true;await h.click('studioInspectLocal');
+  assert.equal(h.calls.filter(row=>row.type==='STUDIO_LOCAL_DIAGNOSTICS').length,2);assert.equal(h.get('studioPairCode').value,'disposable-entered-code');assert.equal(h.get('studioGenerationConsent').checked,true);
+  assert.equal(h.calls.some(row=>['STUDIO_PAIR','STUDIO_RESTORE_CONNECTION','STUDIO_RENEW_AUTHORIZATION','STUDIO_GENERATE'].includes(row.type)),false);
 });
