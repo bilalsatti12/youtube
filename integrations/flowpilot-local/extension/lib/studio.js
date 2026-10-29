@@ -8,10 +8,16 @@
   const imageType=value=>["image/png","image/jpeg","image/webp"].includes(value);
   const basename=value=>String(value||"").split(/[\\/]/).pop();
   const SUPPORTED_TARGET_KINDS=["story_scene","character_reference"];
+  const ADAPTER_BUILD="aru-r2-renewal-2026-10-29";
   function targetIdentity(contract){
     return contract?.target?.kind==="character_reference"?{kind:"character_reference",masterId:contract.target.masterId,masterRevision:contract.target.masterRevision,slot:contract.target.slot}:{kind:"story_scene",productionId:contract?.productionId,sceneId:contract?.sceneId,sceneRevision:contract?.sceneRevision};
   }
   function sameTarget(a,b){return JSON.stringify(targetIdentity(a))===JSON.stringify(targetIdentity(b));}
+  // Retain every raw frozen field, including future fields, for explicit renewal comparison.
+  function immutableContract(value){
+    const ordered=item=>Array.isArray(item)?item.map(ordered):item&&typeof item==="object"?Object.fromEntries(Object.keys(item).sort().map(key=>[key,ordered(item[key])])):item;
+    return JSON.stringify(ordered(Object.fromEntries(Object.entries(value||{}).filter(([key])=>!["authorization","contractHash"].includes(key)))));
+  }
   function resultHeaders(contract){
     return contract.target?.kind==="character_reference"?{"x-target-kind":"character_reference","x-master-id":contract.target.masterId,"x-master-revision":String(contract.target.masterRevision),"x-reference-slot":contract.target.slot}:{"x-production-id":contract.productionId,"x-scene-id":contract.sceneId};
   }
@@ -45,8 +51,9 @@
     if(new Set(references.map(reference=>reference.id)).size!==references.length)throw Error("Studio references need distinct identities.");
     if(character&&(references[0].id!=="revision_source_front"||references[0].sha256!==value.revisionSource.sha256.toLowerCase()))throw Error("Character revision must attach the exact preserved parent front hash.");
     const fields={};for(const [key,entry] of Object.entries(value.fields||{})){if(/^[A-Za-z][A-Za-z0-9_]{0,60}$/.test(key)&&["string","number","boolean"].includes(typeof entry))fields[key]=typeof entry==="string"?entry.slice(0,6000):entry;}
+    if(value.createdAt!==undefined&&(typeof value.createdAt!=="string"||!Number.isFinite(Date.parse(value.createdAt))))throw Error("Studio request creation identity is invalid.");
     const target=character?{version:2,target:targetIdentity(value),model:value.model,targetSnapshotHash:value.targetSnapshotHash,revisionSource:{...value.revisionSource}}: {productionId:value.productionId,sceneId:value.sceneId,sceneRevision:value.sceneRevision};
-    return {...target,id:value.id,pairId:value.pairId,prompt:value.prompt,promptSha256:value.promptSha256.toLowerCase(),contractHash:value.contractHash.toLowerCase(),mode:"Image",ratio:"16:9",outputs:1,downloadName:value.downloadName,fields,references,authorization:{generation:true,rightsConfirmed:true,...(character?{settingsReview:{...value.authorization.settingsReview}}:{})}};
+    return {...target,id:value.id,pairId:value.pairId,prompt:value.prompt,promptSha256:value.promptSha256.toLowerCase(),contractHash:value.contractHash.toLowerCase(),mode:"Image",ratio:"16:9",outputs:1,downloadName:value.downloadName,fields,references,...(value.createdAt!==undefined?{createdAt:value.createdAt}:{}),authorization:{generation:true,rightsConfirmed:true,...(character?{requirementsApproved:value.authorization.requirementsApproved,authorizedAt:value.authorization.authorizedAt,settingsReview:{...value.authorization.settingsReview},...(value.authorization.renewalOf?{renewalOf:value.authorization.renewalOf}:{})}:{})}};
   }
   async function sha256(bytes,cryptoAPI=root.crypto){
     return [...new Uint8Array(await cryptoAPI.subtle.digest("SHA-256",bytes))].map(byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -61,10 +68,12 @@
   }
   function panelSummary(connection,contract,record,job){
     const character=contract?.target?.kind==="character_reference";
-    return {connected:!!connection,version:"1.3.1",adapterVersion:1,supportedTargetKinds:SUPPORTED_TARGET_KINDS,scene:contract?{id:character?contract.target.masterId:contract.sceneId,kind:character?"character_reference":"story_scene",productionId:contract.productionId,revision:character?contract.target.masterRevision:contract.sceneRevision,label:contract.fields?.sceneLabel||contract.fields?.label||(character?"Character Master front":contract.sceneId),prompt:contract.prompt,fields:contract.fields,model:contract.model||null,settingsReview:contract.authorization?.settingsReview||null,references:contract.references.map(reference=>({label:reference.label,sha256:reference.sha256,type:reference.type,size:reference.size}))}:null,
-      studioJobId:contract?.id||null,extensionJobId:record?.extensionJobId||null,status:record?.imported?"imported_pending_review":record?.blocked?"needs_review":contract?status(job,record?.attemptedAt):"idle",canGenerate:!!contract&&!record?.attemptedAt&&!record?.blocked,canImport:!!record?.receipt&&!record?.imported&&!record?.blocked&&["complete","generated"].includes(job?.status),receipt:record?.receipt||null,lastError:record?.lastError||null,
+    let settingsFresh=true;
+    try{assertFreshSettings(contract);}catch{settingsFresh=false;}
+    return {connected:!!connection,version:"1.3.1",adapterVersion:1,adapterBuild:ADAPTER_BUILD,supportedTargetKinds:SUPPORTED_TARGET_KINDS,scene:contract?{id:character?contract.target.masterId:contract.sceneId,kind:character?"character_reference":"story_scene",productionId:contract.productionId,revision:character?contract.target.masterRevision:contract.sceneRevision,label:contract.fields?.sceneLabel||contract.fields?.label||(character?"Character Master front":contract.sceneId),prompt:contract.prompt,fields:contract.fields,model:contract.model||null,settingsReview:contract.authorization?.settingsReview||null,references:contract.references.map(reference=>({label:reference.label,sha256:reference.sha256,type:reference.type,size:reference.size}))}:null,
+      studioJobId:contract?.id||null,extensionJobId:record?.extensionJobId||null,authorizationHash:contract?.contractHash||null,status:record?.imported?"imported_pending_review":record?.blocked||record?.renewalPending?"needs_review":contract?status(job,record?.attemptedAt):"idle",canGenerate:!!contract&&settingsFresh&&!record?.attemptedAt&&!record?.blocked&&!record?.renewalPending&&(!character||record?.attemptedAt===null&&!job),canRenew:character&&!!connection&&record?.attemptedAt===null&&record?.imported===false&&!job&&!record?.blocked&&!record?.receipt&&!record?.lastError&&!record?.renewalPending&&typeof record?.immutableContract==="string"&&Number.isFinite(Date.parse(contract?.createdAt)),canImport:!!record?.receipt&&!record?.imported&&!record?.blocked&&["complete","generated"].includes(job?.status),receipt:record?.receipt||null,lastError:record?.lastError||null,
       capabilities:{scenePrompts:true,settings:true,referenceUpload:true,oneImageJob:true,completionMonitoring:true,nativeDownload:true,resultImport:"creator_selects_exact_downloaded_file",artworkApproval:"Studio creator review required"}};
   }
-  const api={BASE,PATH,CONNECTION,PENDING,JOBS,MAX_REFERENCE,MAX_RESULT,SUPPORTED_TARGET_KINDS,id,hash,imageType,basename,targetIdentity,sameTarget,resultHeaders,assertFreshSettings,validateContract,sha256,identity,status,panelSummary};
+  const api={BASE,PATH,CONNECTION,PENDING,JOBS,MAX_REFERENCE,MAX_RESULT,SUPPORTED_TARGET_KINDS,ADAPTER_BUILD,id,hash,imageType,basename,targetIdentity,sameTarget,immutableContract,resultHeaders,assertFreshSettings,validateContract,sha256,identity,status,panelSummary};
   root.FlowStudio=api;if(typeof module==="object"&&module.exports)module.exports=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

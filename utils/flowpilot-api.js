@@ -35,6 +35,7 @@ function registerFlowPilotAPI(studio,protect) {
   studio.app.post(bridge+'/pair',route(req=>service.pair(req.body,req.get('origin'))));
   studio.app.post(bridge+'/poll',route(req=>service.poll(req.flowpilotPair,req.body)));
   studio.app.post(bridge+'/jobs/:id/status',route(req=>service.updateStatus(req.flowpilotPair,req.params.id,req.body)));
+  studio.app.post(bridge+'/jobs/:id/renew-authorization',route(req=>service.renewAuthorization(req.flowpilotPair,req.params.id,req.body)));
   const sendReference=async(req,res)=>{
     try {const ref=await service.reference(req.flowpilotPair,req.params.id,req.params.referenceId);res.type(ref.type).send(ref.buffer);}catch(e){res.status(e.status||400).json({error:e.message});}
   };

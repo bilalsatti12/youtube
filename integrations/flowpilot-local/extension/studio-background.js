@@ -42,7 +42,7 @@
       const context=await current();if(!context.auth||!context.contract||!context.record)return S.panelSummary(context.auth,context.contract,context.record,context.job);
       const {contract,records,record,job}=context;
       if(record.pairId!==context.auth.pairId||record.contractHash!==contract.contractHash)throw Error("Studio job identity changed. No generation will be repeated.");
-      if(record.blocked)return S.panelSummary(context.auth,contract,record,job);
+      if(record.blocked||record.renewalPending)return S.panelSummary(context.auth,contract,record,job);
       if(!record.imported){
         const state=S.status(job,record.attemptedAt);
         record.receipt=await receipt(job,contract)||record.receipt||null;
@@ -56,14 +56,14 @@
     }
     async function pair(code){
       if(typeof code!=="string"||!code.trim()||code.length>80)throw Error("Enter the pairing code shown in Studio.");
-      const response=await fetch(S.BASE+S.PATH+"/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code.trim(),version:"1.3.1",adapterVersion:1,supportedTargetKinds:S.SUPPORTED_TARGET_KINDS}),credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",cache:"no-store",signal:AbortSignal.timeout(15000)});
+      const response=await fetch(S.BASE+S.PATH+"/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code.trim(),version:"1.3.1",adapterVersion:1,adapterBuild:S.ADAPTER_BUILD,supportedTargetKinds:S.SUPPORTED_TARGET_KINDS}),credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",cache:"no-store",signal:AbortSignal.timeout(15000)});
       const payload=await response.json();const value=payload.result;
       if(!response.ok||payload.success===false||!value||!S.id(value.pairId)||typeof value.token!=="string"||!value.token)throw Error("Studio pairing was refused. Request a fresh code in Studio.");
       await store(S.CONNECTION,{pairId:value.pairId,token:value.token});await chrome.storage.local.remove(S.PENDING);return S.panelSummary({pairId:value.pairId},null,null,null);
     }
     async function poll(){
       const auth=await load(S.CONNECTION);if(!auth)return S.panelSummary(null,null,null,null);
-      const result=await request("/poll",{body:{version:"1.3.1",adapterVersion:1,supportedTargetKinds:S.SUPPORTED_TARGET_KINDS}});
+      const result=await request("/poll",{body:{version:"1.3.1",adapterVersion:1,adapterBuild:S.ADAPTER_BUILD,supportedTargetKinds:S.SUPPORTED_TARGET_KINDS}});
       if(!result?.job&&result?.blocked){
         const blocked=await current();
         if(blocked.record){blocked.record.blocked=true;blocked.record.lastError=String(result.message||"Studio scene requirements changed; review and authorize the scene again.").replace(/(?:https?|chrome-extension):\/\/\S+/g,"[endpoint]").replace(/Bearer\s+\S+/gi,"[redacted]").slice(0,350);await store(S.JOBS,blocked.records);return S.panelSummary(auth,blocked.contract,blocked.record,blocked.job);}
@@ -76,20 +76,62 @@
         if(existing.contract?.id!==contract.id&&existing.record&&!existing.record.imported&&existing.record.attemptedAt&&!['complete','generated','skipped'].includes(existing.job?.status))throw Error("Resolve the current Studio scene before receiving another one.");
         const records=existing.records,record=records[contract.id];
         if(record&&(record.contractHash!==contract.contractHash||record.pairId!==contract.pairId))throw Error("A Studio job identity was reused with different content. Generation is blocked.");
+        if(record?.renewalPending)return S.panelSummary(auth,existing.contract,record,existing.job);
+        if(record&&existing.contract?.id===contract.id){
+          const previous={...existing.contract},incoming={...contract};
+          // Earlier adapters omitted creation metadata. Only the same authenticated
+          // contract hash may hydrate it; all already-cached frozen fields must agree.
+          if(previous.createdAt===undefined)delete incoming.createdAt;
+          if(S.immutableContract(previous)!==S.immutableContract(incoming)||record.immutableContract&&record.immutableContract!==S.immutableContract(result.job))throw Error("Studio frozen request changed while retaining its identity. Generation is blocked.");
+        }
         records[contract.id]=record||{pairId:contract.pairId,contractHash:contract.contractHash,extensionJobId:`studio_${contract.id}`,receivedAt:Date.now(),attemptedAt:null,imported:false};
+        records[contract.id].immutableContract=S.immutableContract(result.job);
         records[contract.id].blocked=false;
         await store(S.JOBS,records);await store(S.PENDING,contract);
       }
       return sync();
     }
+    async function renewAuthorization(message){
+      const {auth,contract,records,record,job}=await current();
+      if(!auth||!contract||contract.id!==message.studioJobId||contract.target?.kind!=="character_reference"||!record||record.pairId!==auth.pairId||contract.pairId!==auth.pairId||record.contractHash!==contract.contractHash)throw Error("Receive this exact character job before renewing its authorization.");
+      if(record.attemptedAt!==null||record.imported!==false||record.blocked||record.receipt||record.lastError||record.renewalPending||job||getState().jobs.some(item=>item.id===record.extensionJobId))throw Error("This job has an attempt, queue entry or uncertain state. Authorization cannot be renewed or generation repeated.");
+      if(typeof record.immutableContract!=="string"||!Number.isFinite(Date.parse(contract.createdAt)))throw Error("Receive / refresh the unchanged existing job once before reviewing renewal.");
+      if(["confirmUnused","settingsReviewed","authorizeCreditUse","rightsConfirmed","requirementsApproved"].some(key=>message[key]!==true)||typeof message.model!=="string"||message.model!==contract.model||typeof message.expectedCredits!=="number"||!Number.isFinite(message.expectedCredits)||message.expectedCredits<0||message.expectedCredits!==contract.authorization?.settingsReview?.expectedCredits)throw Error("Personally review the same actual model and displayed credits, then explicitly authorize this one unused job. Changed settings require review.");
+      if(await S.sha256(new TextEncoder().encode(contract.prompt),crypto)!==contract.promptSha256)throw Error("The frozen character prompt changed. Renewal is blocked.");
+      await assertTarget();
+      const renewalPending={contractHash:contract.contractHash,requestedAt:Date.now()};
+      record.renewalPending=renewalPending;
+      await store(S.JOBS,records);
+      try {
+        const response=await request(`/jobs/${encodeURIComponent(contract.id)}/renew-authorization`,{body:{...S.identity(contract,record.extensionJobId),confirmUnused:true,settingsReviewed:true,authorizeCreditUse:true,rightsConfirmed:true,requirementsApproved:true,model:message.model,expectedCredits:message.expectedCredits}});
+        const next=response?.job,raw=next?.contract;
+        if(next?.id!==contract.id||next.state!=="received"||next.extensionJobId!==record.extensionJobId||next.contractHash!==raw?.contractHash||!S.hash(raw?.contractHash)||raw.contractHash===contract.contractHash||raw.authorization?.renewalOf!==contract.contractHash||raw.authorization?.requirementsApproved!==true||raw.authorization?.settingsReview?.expectedCredits!==message.expectedCredits||S.immutableContract(raw)!==record.immutableContract)throw Error("The renewed contract did not preserve the exact unused character request.");
+        const renewed=S.validateContract(raw,auth.pairId),{contractHash,...hashed}=raw;
+        S.assertFreshSettings(renewed);
+        if(renewed.model!==message.model||await S.sha256(new TextEncoder().encode(renewed.prompt),crypto)!==contract.promptSha256||await S.sha256(new TextEncoder().encode(JSON.stringify(hashed)),crypto)!==contractHash||getState().jobs.some(item=>item.id===record.extensionJobId))throw Error("Renewal integrity or queue identity changed. No generation may be repeated.");
+        record.renewalHistory=[...(record.renewalHistory||[]),{previousContractHash:contract.contractHash,contractHash:renewed.contractHash,reviewedAt:renewed.authorization.settingsReview.reviewedAt}];
+        record.contractHash=renewed.contractHash;
+        delete record.renewalPending;
+        await chrome.storage.local.set({[S.JOBS]:records,[S.PENDING]:renewed});
+        return S.panelSummary(auth,renewed,record,null);
+      } catch(error) {
+        // A server response can be lost after its CAS succeeds. Never retry or adopt
+        // another hash through polling; retain this durable uncertainty marker.
+        record.renewalPending=renewalPending;
+        record.lastError="Authorization renewal acknowledgement is uncertain. Keep this job and pairing; no automatic renewal or generation retry is allowed.";
+        await store(S.JOBS,records);
+        throw Error(record.lastError);
+      }
+    }
     async function generate(studioJobId){
       const {auth,contract,records,record,job}=await current();
       if(!auth||!contract||contract.id!==studioJobId||!record||record.pairId!==auth.pairId||record.contractHash!==contract.contractHash)throw Error("Receive the current authorized Studio scene first.");
-      if(record.blocked)throw Error("Studio scene requirements need review before generation.");
+      if(record.blocked||record.renewalPending)throw Error("Studio scene requirements need review before generation.");
       if(record.attemptedAt){await sync();return {...S.panelSummary(auth,contract,record,job),alreadyAttempted:true};}
+      if(contract.target?.kind==="character_reference"&&(record.attemptedAt!==null||getState().jobs.some(item=>item.id===record.extensionJobId)))throw Error("This character job has an uncertain attempt marker or existing queue identity. Inspect it; generation cannot be repeated.");
       S.assertFreshSettings(contract);
       if(getState().mode==="running"||getState().jobs.some(item=>core.ACTIVE.includes(item.status)))throw Error("Resolve the active FlowPilot scene before generating this Studio scene.");
-      const fresh=await request("/poll",{body:{version:"1.3.1",adapterVersion:1,supportedTargetKinds:S.SUPPORTED_TARGET_KINDS,submissionJobId:contract.id}});
+      const fresh=await request("/poll",{body:{version:"1.3.1",adapterVersion:1,adapterBuild:S.ADAPTER_BUILD,supportedTargetKinds:S.SUPPORTED_TARGET_KINDS,submissionJobId:contract.id}});
       if(!fresh?.job||fresh.job.id!==contract.id||fresh.job.contractHash!==contract.contractHash||fresh.job.pairId!==auth.pairId||fresh.job.authorization?.generation!==true)throw Error("Studio scene authorization changed. Refresh its requirements before generating.");
       const refreshed=S.validateContract(fresh.job,auth.pairId);
       if(!S.sameTarget(refreshed,contract)||refreshed.model!==contract.model)throw Error("Studio target or reviewed model changed. Review the exact request again.");
@@ -118,7 +160,7 @@
         if(job.mode!=="Image"||job.ratio!=="16:9"||job.outputs!==1||await S.sha256(new TextEncoder().encode(job.prompt),crypto)!==contract.promptSha256)throw Error("Studio scene settings or prompt changed before submission.");
         if(contract.target?.kind==="character_reference"&&job.model!==contract.model)throw Error("The actual model must match the creator-reviewed character request.");
         S.assertFreshSettings(contract);
-        const fresh=await request("/poll",{body:{version:"1.3.1",adapterVersion:1,supportedTargetKinds:S.SUPPORTED_TARGET_KINDS,submissionJobId:contract.id}});
+        const fresh=await request("/poll",{body:{version:"1.3.1",adapterVersion:1,adapterBuild:S.ADAPTER_BUILD,supportedTargetKinds:S.SUPPORTED_TARGET_KINDS,submissionJobId:contract.id}});
         if(fresh?.blocked||!["queued","received","running"].includes(fresh?.jobState)||!fresh?.job)throw Error("Studio request was cancelled, changed or needs review before submission.");
         const authorized=S.validateContract(fresh.job,auth.pairId);
         if(authorized.id!==contract.id||!S.sameTarget(authorized,contract)||authorized.model!==contract.model||authorized.contractHash!==contract.contractHash||authorized.promptSha256!==contract.promptSha256)throw Error("Studio target or exact references changed before submission.");
@@ -141,7 +183,7 @@
       record.imported=true;record.importedAt=Date.now();record.lastError=null;record.receipt=verified;await store(S.JOBS,records);return {imported:true,pendingReview:true};
     }
     async function disconnect(){await chrome.storage.local.remove([S.CONNECTION,S.PENDING]);return S.panelSummary(null,null,null,null);}
-    return {pair,poll,sync,generate,validateSubmission,importResult,disconnect,current};
+    return {pair,poll,sync,renewAuthorization,generate,validateSubmission,importResult,disconnect,current};
   }
   function install(dependencies){
     const bridge=create(dependencies),{chrome,locked}=dependencies;
@@ -149,7 +191,7 @@
       if(!String(message?.type||"").startsWith("STUDIO_"))return;
       let allowed=false;try{const url=new URL(sender.url);allowed=sender.id===chrome.runtime.id&&!sender.tab&&url.protocol==="chrome-extension:"&&url.hostname===chrome.runtime.id&&url.pathname==="/panel.html";}catch{/* Reject absent or unrelated sender URLs. */}
       if(!allowed){respond({ok:false,error:"Studio operations require FlowPilot's own panel."});return;}
-      const handlers={STUDIO_PAIR:()=>bridge.pair(message.code),STUDIO_POLL:()=>bridge.poll(),STUDIO_STATUS:()=>bridge.sync(),STUDIO_GENERATE:()=>bridge.generate(message.studioJobId),STUDIO_IMPORT:()=>bridge.importResult(message),STUDIO_DISCONNECT:()=>bridge.disconnect()};
+      const handlers={STUDIO_PAIR:()=>bridge.pair(message.code),STUDIO_POLL:()=>bridge.poll(),STUDIO_STATUS:()=>bridge.sync(),STUDIO_RENEW_AUTHORIZATION:()=>bridge.renewAuthorization(message),STUDIO_GENERATE:()=>bridge.generate(message.studioJobId),STUDIO_IMPORT:()=>bridge.importResult(message),STUDIO_DISCONNECT:()=>bridge.disconnect()};
       if(!handlers[message.type]){respond({ok:false,error:"Unknown Studio operation."});return;}
       locked(handlers[message.type]).then(data=>respond({ok:true,data}),error=>respond({ok:false,error:String(error?.message||"Studio operation stopped; inspect the existing FlowPilot queue.").replace(/(?:https?|chrome-extension):\/\/\S+/g,"[endpoint]").replace(/Bearer\s+\S+/gi,"[redacted]").slice(0,350)}));return true;
     });return bridge;

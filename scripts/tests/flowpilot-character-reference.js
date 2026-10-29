@@ -62,7 +62,7 @@ async function flowpilotCharacterReferenceTests(){
     const protect=(req,res,next)=>req.get('x-offline-creator')==='fixture'?next():res.status(401).json({error:'Creator authentication required'});
     const service=registerFlowPilotAPI({app,db,scenes,refreshContentReview:async()=>{sceneRefreshes++;throw Error('Character result must not refresh a story scene');}},protect);service.clock=()=>now;await service.recovery;
     server=await new Promise(resolve=>{const listener=app.listen(0,'127.0.0.1',()=>resolve(listener));});const base=`http://127.0.0.1:${server.address().port}`;
-    const origin=`chrome-extension://${'a'.repeat(32)}`,version={version:'1.3.1',adapterVersion:1},features={...version,supportedTargetKinds:['story_scene','character_reference']};
+    const origin=`chrome-extension://${'a'.repeat(32)}`,version={version:'1.3.1',adapterVersion:1},features={...version,adapterBuild:'aru-r2-renewal-2026-10-29',supportedTargetKinds:['story_scene','character_reference']};
     const challenge=await service.pairingCode(),connection=await service.pair({...version,code:challenge.code},origin),pair=await service.authenticate(connection.token,origin);
     const route=`/api/flowpilot/local/masters/${master.id}/front`;
     assert.equal((await fetch(base+route+'/readiness')).status,401);
@@ -81,7 +81,11 @@ async function flowpilotCharacterReferenceTests(){
     const consent={confirmCredits:true,requirementsApproved:true,rightsConfirmed:true};
     await assert.rejects(service.authorize(prepared.id,{...consent,settingsReview:{confirmed:true,model:'Offline model',expectedCredits:0}}),/does not support/);
     assert.equal((await service.poll(pair,version)).job,null);
+    assert.equal((await service.status()).adapterBuild,null,'Old heartbeat must not claim the updated installed build');
+    await service.poll(pair,{...features,adapterBuild:'unrecognized-build'});
+    assert.equal((await service.status()).adapterBuild,null);
     await service.poll(pair,features);
+    assert.equal((await service.status()).adapterBuild,features.adapterBuild,'Authenticated new heartbeat identifies the actual loaded adapter');
     for(const settingsReview of [undefined,{confirmed:true,model:'',expectedCredits:0},{confirmed:true,model:'Offline model',expectedCredits:null},{confirmed:true,model:'Offline model',expectedCredits:-1},{confirmed:true,model:'Offline model',expectedCredits:0,reviewedAt:new Date(now-SETTINGS_REVIEW_MAX_AGE-1).toISOString()}])await assert.rejects(service.authorize(prepared.id,{...consent,settingsReview}),/model|credits|expired/);
     assert.equal((await service.getJob(prepared.id)).state,'prepared');
     let authorized=await service.authorize(prepared.id,{...consent,settingsReview:{confirmed:true,model:'Offline model',expectedCredits:0}});
@@ -116,7 +120,66 @@ async function flowpilotCharacterReferenceTests(){
     }finally{await db.executeQuery('UPDATE character_masters SET spec=? WHERE id=?',[viewedMaster.snapshot.spec,master.id]);}
     assert.equal(JSON.stringify(await service.getJob(authorized.id)),beforeReference);
     mark('Reference JSON POST returns exact image bytes without state changes while strict paired Origin/token checks, legacy GET compatibility and stale-target refusal remain intact.');
-    await service.updateStatus(pair,authorized.id,{...identity(authorized),status:'received'});await service.updateStatus(pair,authorized.id,{...identity(authorized),status:'running'});
+    await service.updateStatus(pair,authorized.id,{...identity(authorized),status:'received'});
+    now+=SETTINGS_REVIEW_MAX_AGE+1000;await service.poll(pair,features);
+    const renewal={...identity(authorized),confirmUnused:true,settingsReviewed:true,authorizeCreditUse:true,rightsConfirmed:true,requirementsApproved:true,model:'Offline model',expectedCredits:0};
+    const renewalUrl=base+`/api/flowpilot/bridge/jobs/${authorized.id}/renew-authorization`;
+    const beforeRenewal=JSON.stringify(await service.getJob(authorized.id));
+    for(const [patch,expected]of [[{settingsReviewed:false},/Explicit/],[{confirmUnused:1},/Explicit/],[{authorizeCreditUse:false},/Explicit/],[{rightsConfirmed:false},/Explicit/],[{requirementsApproved:false},/Explicit/],[{model:'Changed model'},/changed/],[{expectedCredits:1},/changed/],[{expectedCredits:null},/credits/],[{contractHash:'0'.repeat(64)},/does not match/],[{extensionJobId:'offline_wrong_job'},/different/],[{target:{...authorized.target,masterRevision:3}},/does not match/]]){
+      await assert.rejects(service.renewAuthorization(pair,authorized.id,{...renewal,...patch}),expected);
+      assert.equal(JSON.stringify(await service.getJob(authorized.id)),beforeRenewal);
+    }
+    assert.equal((await fetch(renewalUrl,{method:'POST',headers:{...referenceHeaders,Origin:`chrome-extension://${'b'.repeat(32)}`},body:JSON.stringify(renewal)})).status,403);
+    assert.equal((await fetch(renewalUrl,{method:'POST',headers:{...referenceHeaders,Authorization:'Bearer incorrect-fixture-token'},body:JSON.stringify(renewal)})).status,401);
+    assert.equal(JSON.stringify(await service.getJob(authorized.id)),beforeRenewal);
+    mark('Same-job renewal requires explicit unused/settings/credit/rights confirmations, exact paired target/hash/native identity and unchanged model/credits; rejected bridge authentication and inputs make no writes.');
+    for(const state of ['queued','running','completed','needs_review','failed','cancelled','imported_pending_review']){
+      await db.executeQuery('UPDATE flowpilot_jobs SET state=? WHERE id=?',[state,authorized.id]);
+      const protectedState=JSON.stringify(await service.getJob(authorized.id));
+      await assert.rejects(service.renewAuthorization(pair,authorized.id,renewal),/unused received/);
+      assert.equal(JSON.stringify(await service.getJob(authorized.id)),protectedState);
+      await db.executeQuery("UPDATE flowpilot_jobs SET state='received' WHERE id=?",[authorized.id]);
+    }
+    for(const [column,value]of [['receipt','{"downloadId":7}'],['result','{"sha256":"already-imported"}'],['last_error','Submission acknowledgement uncertain']]){
+      await db.executeQuery(`UPDATE flowpilot_jobs SET ${column}=? WHERE id=?`,[value,authorized.id]);
+      const protectedState=JSON.stringify(await service.getJob(authorized.id));
+      await assert.rejects(service.renewAuthorization(pair,authorized.id,renewal),/unused received/);
+      assert.equal(JSON.stringify(await service.getJob(authorized.id)),protectedState);
+      await db.executeQuery(`UPDATE flowpilot_jobs SET ${column}=? WHERE id=?`,[column==='last_error'?null:'{}',authorized.id]);
+    }
+    try{
+      await fs.writeFile(parent.assets.front.path,await image(19));
+      await assert.rejects(service.renewAuthorization(pair,authorized.id,renewal),/reference|intact|changed/);
+      assert.equal(JSON.stringify(await service.getJob(authorized.id)),beforeRenewal);
+    }finally{await fs.writeFile(parent.assets.front.path,parentBytes);}
+    mark('Renewal cannot rewind queued/attempted/completed/uncertain/imported jobs, receipts, results or errors, and changed real reference bytes block renewal without mutating the ledger.');
+    const execute=db.executeQuery.bind(db);let raced=false;
+    try{
+      db.executeQuery=async(sql,params)=>{
+        if(!raced&&sql.startsWith('UPDATE flowpilot_jobs SET contract=?,contract_hash=?')){
+          raced=true;await execute("UPDATE flowpilot_jobs SET state='running' WHERE id=?",[authorized.id]);
+        }
+        return execute(sql,params);
+      };
+      await assert.rejects(service.renewAuthorization(pair,authorized.id,renewal),/changed during/);
+      const racedJob=await service.getJob(authorized.id);assert.equal(racedJob.state,'running');assert.deepEqual(racedJob.contract,authorized.contract);
+    }finally{db.executeQuery=execute;await execute("UPDATE flowpilot_jobs SET state='received' WHERE id=?",[authorized.id]);}
+    assert.equal(JSON.stringify(await service.getJob(authorized.id)),beforeRenewal);
+    mark('A competing state change at the renewal write fails the SQL compare-and-swap, preserving the previous authorization instead of overwriting running work.');
+    const originalContract=authorized.contract,originalHash=authorized.contractHash;
+    const renewalResponse=await fetch(renewalUrl,{method:'POST',headers:referenceHeaders,body:JSON.stringify(renewal)});
+    assert.equal(renewalResponse.status,200,await renewalResponse.clone().text());authorized=(await renewalResponse.json()).result.job;
+    const immutable=contract=>{const {authorization:_authorization,contractHash:_contractHash,...rest}=contract;return rest;};
+    assert.equal(authorized.id,prepared.id);assert.equal(authorized.state,'received');assert.equal(authorized.extensionJobId,renewal.extensionJobId);assert.notEqual(authorized.contractHash,originalHash);
+    assert.deepEqual(immutable(authorized.contract),immutable(originalContract));assert.equal(authorized.contract.authorization.renewalOf,originalHash);
+    assert.equal(authorized.contract.authorization.settingsReview.reviewedAt,new Date(now).toISOString());assert.equal(authorized.contract.authorization.settingsReview.expectedCredits,0);
+    assert.equal(authorized.contract.authorization.renewals.length,1);assert.equal(authorized.contract.authorization.renewals[0].previousContractHash,originalHash);assert.equal(authorized.contract.authorization.renewals[0].previousReviewedAt,originalContract.authorization.settingsReview.reviewedAt);assert.equal(authorized.contract.authorization.renewals[0].unusedAcknowledged,true);
+    assert.equal((await db.getAllRows("SELECT * FROM flowpilot_jobs WHERE target_kind='character_reference'")).length,2,'Renewal must not insert a duplicate request');
+    service.assertFreshSettings(await service.getJob(authorized.id));
+    const afterRenewal=JSON.stringify(await service.getJob(authorized.id));
+    const replay=await fetch(renewalUrl,{method:'POST',headers:referenceHeaders,body:JSON.stringify(renewal)});assert.equal(replay.status,403);assert.equal(JSON.stringify(await service.getJob(authorized.id)),afterRenewal);
+    mark('Expired unused received character authorization renews once on the same job through authenticated HTTP, preserving every immutable contract field/native identity and a durable prior-hash audit; stale-hash replay is rejected.');
+    await service.updateStatus(pair,authorized.id,{...identity(authorized),status:'running'});
     const filename=`${authorized.contract.downloadName}.png`,buffer=await image(12);
     await assert.rejects(service.importResult(pair,authorized.id,identity(authorized),{buffer,filename,downloadId:51,contentType:'image/png'}),/completed/);
     await assert.rejects(service.updateStatus(pair,authorized.id,{...identity(authorized),status:'completed',receipt:{filename:'unrelated.png',downloadId:51,size:buffer.length}}),/exact image download receipt/);
