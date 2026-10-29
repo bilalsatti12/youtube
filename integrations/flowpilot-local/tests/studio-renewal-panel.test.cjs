@@ -11,7 +11,15 @@ async function harness(options={}){
   const get=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
   let value={connected:true,status:'received',studioJobId:'front_existing',canGenerate:false,canRenew:true,scene:{kind:'character_reference',label:'Aru r2',revision:2,prompt:'Frozen front prompt',model:'Nano Banana 2.1',fields:{},references:[{label:'Preserved r1',size:161122,sha256:'a'.repeat(64)}],settingsReview:{expectedCredits:0,reviewedAt:'2026-10-29T05:42:39Z'}}};
   let interval;
-  const context={document:{createElement:element,getElementById:get,querySelector:()=>element()},chrome:{runtime:options.demo?{}:{id:'fixture'},permissions:{contains:async()=>true,request:async()=>true}},window:{addEventListener(){}},setInterval:callback=>{interval=callback;return 1;},clearInterval(){},FlowPilotPanel:{api:async(type,data)=>{calls.push({type,data});if(type==='STUDIO_LOCAL_DIAGNOSTICS')return {connectionStored:false,savedRecordCount:0,records:[]};if(type==='STUDIO_RENEW_AUTHORIZATION')value={...value,canGenerate:true,scene:{...value.scene,settingsReview:{...value.scene.settingsReview,reviewedAt:'2026-10-29T06:30:00Z'}}};if(type==='STUDIO_RESTORE_CONNECTION')value={...value,connected:true};return JSON.parse(JSON.stringify(value));},notice:(message,error)=>notices.push({message,error}),refresh:async()=>{}}};
+  async function api(type,data){
+    calls.push({type,data});
+    if(type==='STUDIO_LOCAL_DIAGNOSTICS')return {connectionStored:false,savedRecordCount:0,records:[]};
+    if(type==='STUDIO_RENEW_AUTHORIZATION')value={...value,canGenerate:true,scene:{...value.scene,settingsReview:{...value.scene.settingsReview,reviewedAt:'2026-10-29T06:30:00Z'}}};
+    if(type==='STUDIO_RESTORE_CONNECTION')value={...value,connected:true};
+    if(type==='STUDIO_CONTINUE_PREPARATION')value={...value,canContinuePreparation:false,authorizationHash:'continued_fixture_hash',scene:{...value.scene,settingsReview:{...value.scene.settingsReview,reviewedAt:'2026-10-29T08:40:00Z'}}};
+    return JSON.parse(JSON.stringify(value));
+  }
+  const context={document:{createElement:element,getElementById:get,querySelector:()=>element()},chrome:{runtime:options.demo?{}:{id:'fixture'},permissions:{contains:async()=>true,request:async()=>true}},window:{addEventListener(){}},setInterval:callback=>{interval=callback;return 1;},clearInterval(){},FlowPilotPanel:{api,notice:(message,error)=>notices.push({message,error}),refresh:async()=>{}}};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../extension/studio-panel.js'),'utf8'),context);
   await new Promise(resolve=>setImmediate(resolve));
   return {get,calls,notices,refresh:async()=>{await interval();},change:async(id,event='input')=>get(id).listeners[event](),click:async id=>get(id).listeners.click(),setValue:next=>{value=next;},get value(){return value;}};
@@ -68,4 +76,20 @@ test('saved-record inspection is read-only and preserves entered code and genera
   h.get('studioPairCode').value='disposable-entered-code';h.get('studioGenerationConsent').checked=true;await h.click('studioInspectLocal');
   assert.equal(h.calls.filter(row=>row.type==='STUDIO_LOCAL_DIAGNOSTICS').length,2);assert.equal(h.get('studioPairCode').value,'disposable-entered-code');assert.equal(h.get('studioGenerationConsent').checked,true);
   assert.equal(h.calls.some(row=>['STUDIO_PAIR','STUDIO_RESTORE_CONNECTION','STUDIO_RENEW_AUTHORIZATION','STUDIO_GENERATE'].includes(row.type)),false);
+});
+
+test('existing preparation continuation requires its own fresh consent and never invokes Generate',async()=>{
+  const h=await harness();h.setValue({...h.value,status:'needs_review',canContinuePreparation:true});await h.refresh();
+  h.get('studioGenerationConsent').checked=true;await h.change('studioGenerationConsent','change');
+  assert.equal(h.get('studioContinuePreparation').disabled,true);await h.click('studioContinuePreparation');assert.equal(h.calls.some(row=>row.type==='STUDIO_CONTINUE_PREPARATION'),false);
+  h.get('studioContinueConsent').checked=true;await h.change('studioContinueConsent','change');assert.equal(h.get('studioContinuePreparation').disabled,false);await h.click('studioContinuePreparation');
+  const call=h.calls.find(row=>row.type==='STUDIO_CONTINUE_PREPARATION');assert.equal(call.data.studioJobId,'front_existing');assert.equal(call.data.model,'Nano Banana 2.1');assert.equal(call.data.expectedCredits,0);
+  for(const field of ['settingsReviewed','authorizeCreditUse','rightsConfirmed','requirementsApproved'])assert.equal(call.data[field],true);
+  assert.equal(h.calls.some(row=>['STUDIO_GENERATE','STUDIO_PAIR','STUDIO_RESTORE_CONNECTION','STUDIO_RENEW_AUTHORIZATION'].includes(row.type)),false);
+  assert.equal(h.get('studioContinueConsent').checked,false);assert.equal(h.get('studioGenerationConsent').checked,false);assert.equal(h.get('studioContinuePreparation').disabled,true);
+});
+
+test('unknown continuation credit cost is never treated as zero',async()=>{
+  const h=await harness();h.setValue({...h.value,canContinuePreparation:true,scene:{...h.value.scene,settingsReview:{...h.value.scene.settingsReview,expectedCredits:null}}});await h.refresh();
+  h.get('studioContinueConsent').checked=true;await h.click('studioContinuePreparation');assert.equal(h.calls.some(row=>row.type==='STUDIO_CONTINUE_PREPARATION'),false);
 });

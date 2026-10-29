@@ -6,11 +6,12 @@
   let runtimeId;try{runtimeId=chrome.runtime.id;}catch{return;}
   if(!runtimeId)return;
   const previous=globalThis.__flowpilotInstalled;
-  if(previous?.release===release&&previous.runtimeId===runtimeId)return;
-  previous?.dispose?.();
+  let previousAlive=false;try{previousAlive=previous?.isAlive?.()===true;}catch{/* Invalidated contexts must not prevent a fresh helper. */}
+  if(previous?.release===release&&previous.runtimeId===runtimeId&&previousAlive)return;
+  try{previous?.dispose?.();}catch{/* An invalidated helper may no longer have its old runtime. */}
   const C = FlowCore;
   let interrupted = false, pickerCleanup = null, recording = false, recorded = [], controlsMap = new Map(), alive=true, heartbeatTimer=null;
-  globalThis.__flowpilotInstalled={release,runtimeId,dispose:deactivate};
+  globalThis.__flowpilotInstalled={release,runtimeId,isAlive:currentRuntime,dispose:deactivate};
   function deactivate(){
     if(!alive)return;alive=false;interrupted=true;recording=false;
     if(heartbeatTimer!==null)clearInterval(heartbeatTimer);
@@ -18,7 +19,7 @@
     try{chrome.runtime.onMessage.removeListener(onMessage);}catch{/* The old extension context may already be gone. */}
     if(globalThis.__flowpilotInstalled?.dispose===deactivate)delete globalThis.__flowpilotInstalled;
   }
-  function currentRuntime(){try{return alive&&chrome.runtime.id===runtimeId;}catch{return false;}}
+  function currentRuntime(){try{return alive&&chrome.runtime.id===runtimeId&&chrome.runtime.getManifest()?.version===release;}catch{return false;}}
   async function runtimeMessage(message){
     if(!currentRuntime()){deactivate();throw Error('FlowPilot was updated or reloaded. Refresh this Flow tab, then reconnect.');}
     try{return await chrome.runtime.sendMessage(message);}

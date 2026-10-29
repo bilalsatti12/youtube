@@ -10,6 +10,9 @@ const {SceneRepairService}=require('../../utils/scene-repair-service');
 const {registerFlowPilotAPI}=require('../../utils/flowpilot-api');
 const {MASTER_SLOTS,MASTER_CHECKS}=require('../../utils/visual-proof-plan');
 const {SETTINGS_REVIEW_MAX_AGE}=require('../../utils/flowpilot-service');
+const FlowCore=require('../../integrations/flowpilot-local/extension/lib/core');
+const FlowStudio=require('../../integrations/flowpilot-local/extension/lib/studio');
+const {create:createBridge}=require('../../integrations/flowpilot-local/extension/studio-background');
 const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const all=keys=>Object.fromEntries(keys.map(key=>[key,true]));
 const legacyLedger=`CREATE TABLE flowpilot_jobs (id TEXT PRIMARY KEY,production_id TEXT NOT NULL,scene_id TEXT NOT NULL,state TEXT NOT NULL,scene_revision INTEGER NOT NULL,prompt_hash TEXT NOT NULL,contract_hash TEXT NOT NULL,pair_id TEXT,contract TEXT NOT NULL,reference_files TEXT NOT NULL DEFAULT '[]',extension_job_id TEXT,receipt TEXT NOT NULL DEFAULT '{}',result TEXT NOT NULL DEFAULT '{}',last_error TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,FOREIGN KEY(production_id) REFERENCES productions(id))`;
@@ -179,6 +182,61 @@ async function flowpilotCharacterReferenceTests(){
     const afterRenewal=JSON.stringify(await service.getJob(authorized.id));
     const replay=await fetch(renewalUrl,{method:'POST',headers:referenceHeaders,body:JSON.stringify(renewal)});assert.equal(replay.status,403);assert.equal(JSON.stringify(await service.getJob(authorized.id)),afterRenewal);
     mark('Expired unused received character authorization renews once on the same job through authenticated HTTP, preserving every immutable contract field/native identity and a durable prior-hash audit; stale-hash replay is rejected.');
+
+    const enqueueError='The job was reserved but preparation acknowledgement is uncertain. Inspect the existing queue; do not generate it again.';
+    await service.updateStatus(pair,authorized.id,{...identity(authorized),status:'needs_review',error:enqueueError});
+    const reservedAttemptAt=now;now+=SETTINGS_REVIEW_MAX_AGE+1000;await service.poll(pair,features);
+    const continuation={...identity(authorized),settingsReviewed:true,authorizeCreditUse:true,rightsConfirmed:true,requirementsApproved:true,model:'Offline model',expectedCredits:0,preparationProof:{phase:'enqueue_ack_failed',reservedAttemptAt,flowProjectId:'11111111-2222-4333-8444-555555555555',submittedAt:null,results:0,baseline:0,queueEntries:1,preparationStarted:false}};
+    const continuationUrl=base+`/api/flowpilot/bridge/jobs/${authorized.id}/continue-preparation`,beforeContinuation=JSON.stringify(await service.getJob(authorized.id));
+    assert.throws(()=>service.assertFreshSettings(JSON.parse(beforeContinuation)),/expired/,'Old settings must remain expired until an explicit continuation grant');
+    for(const patch of [{settingsReviewed:false},{authorizeCreditUse:1},{rightsConfirmed:false},{requirementsApproved:false},{model:'Changed model'},{expectedCredits:1},{expectedCredits:null},{contractHash:'0'.repeat(64)},{extensionJobId:'wrong_native'},{target:{...authorized.target,masterRevision:3}}]){
+      await assert.rejects(service.continuePreparation(pair,authorized.id,{...continuation,...patch}));
+      assert.equal(JSON.stringify(await service.getJob(authorized.id)),beforeContinuation);
+    }
+    for(const proofPatch of [{phase:'prepared'},{reservedAttemptAt:0},{reservedAttemptAt:-1},{reservedAttemptAt:Infinity},{reservedAttemptAt:undefined},{reservedAttemptAt:now+60001},{reservedAttemptAt:now+0.1},{flowProjectId:''},{flowProjectId:'another-project'},{flowProjectId:undefined},{submittedAt:now},{submittedAt:undefined},{results:1},{results:'0'},{baseline:1},{queueEntries:0},{queueEntries:2},{preparationStarted:true}]){
+      await assert.rejects(service.continuePreparation(pair,authorized.id,{...continuation,preparationProof:{...continuation.preparationProof,...proofPatch}}),/exact reserved job/);
+      assert.equal(JSON.stringify(await service.getJob(authorized.id)),beforeContinuation);
+    }
+    await assert.rejects(service.continuePreparation(pair,authorized.id,{...continuation,preparationProof:{...continuation.preparationProof,reservedAttemptAt:1}}),/predates/);assert.equal(JSON.stringify(await service.getJob(authorized.id)),beforeContinuation);
+    assert.equal((await fetch(continuationUrl,{method:'POST',headers:{...referenceHeaders,Origin:`chrome-extension://${'b'.repeat(32)}`},body:JSON.stringify(continuation)})).status,403);
+    assert.equal((await fetch(continuationUrl,{method:'POST',headers:{...referenceHeaders,Authorization:'Bearer incorrect-fixture-token'},body:JSON.stringify(continuation)})).status,401);
+    assert.equal(JSON.stringify(await service.getJob(authorized.id)),beforeContinuation);
+    mark('Reserved preparation continuation requires strict fresh review/rights/credit consent, unchanged model/cost and exact paired identity plus a single never-prepared/unsubmitted queue proof; rejected input/authentication makes no writes.');
+    for(const state of ['queued','received','running','completed','failed','cancelled','imported_pending_review']){
+      await db.executeQuery('UPDATE flowpilot_jobs SET state=? WHERE id=?',[state,authorized.id]);const protectedState=JSON.stringify(await service.getJob(authorized.id));
+      await assert.rejects(service.continuePreparation(pair,authorized.id,continuation),/paused before preparation/);assert.equal(JSON.stringify(await service.getJob(authorized.id)),protectedState);
+      await db.executeQuery("UPDATE flowpilot_jobs SET state='needs_review' WHERE id=?",[authorized.id]);
+    }
+    for(const [column,value]of [['receipt','{"downloadId":7}'],['result','{"sha256":"result-exists"}'],['last_error','Provider submission acknowledgement uncertain']]){
+      await db.executeQuery(`UPDATE flowpilot_jobs SET ${column}=? WHERE id=?`,[value,authorized.id]);const protectedState=JSON.stringify(await service.getJob(authorized.id));
+      await assert.rejects(service.continuePreparation(pair,authorized.id,continuation),/paused before preparation/);assert.equal(JSON.stringify(await service.getJob(authorized.id)),protectedState);
+      await db.executeQuery(`UPDATE flowpilot_jobs SET ${column}=? WHERE id=?`,[column==='last_error'?enqueueError:'{}',authorized.id]);
+    }
+    try{await fs.writeFile(parent.assets.front.path,await image(21));await assert.rejects(service.continuePreparation(pair,authorized.id,continuation),/reference|intact|changed/);assert.equal(JSON.stringify(await service.getJob(authorized.id)),beforeContinuation);}
+    finally{await fs.writeFile(parent.assets.front.path,parentBytes);}
+    let continuationRaced=false;
+    try{
+      db.executeQuery=async(sql,params)=>{
+        if(!continuationRaced&&sql.startsWith('UPDATE flowpilot_jobs SET contract=?,contract_hash=?')){continuationRaced=true;await execute("UPDATE flowpilot_jobs SET state='running' WHERE id=?",[authorized.id]);}
+        return execute(sql,params);
+      };
+      await assert.rejects(service.continuePreparation(pair,authorized.id,continuation),/changed during preparation/);
+      assert.deepEqual((await service.getJob(authorized.id)).contract,authorized.contract);
+    }finally{db.executeQuery=execute;await execute("UPDATE flowpilot_jobs SET state='needs_review' WHERE id=?",[authorized.id]);}
+    assert.equal(JSON.stringify(await service.getJob(authorized.id)),beforeContinuation);
+    mark('A submitted/finished/other-state job, receipt, result, non-whitelisted failure, changed reference or competing reservation write cannot gain continuation authorization.');
+    const priorContinuationContract=authorized.contract,priorContinuationHash=authorized.contractHash;
+    const continuedResponse=await fetch(continuationUrl,{method:'POST',headers:referenceHeaders,body:JSON.stringify(continuation)});assert.equal(continuedResponse.status,200,await continuedResponse.clone().text());authorized=(await continuedResponse.json()).result.job;
+    assert.equal(authorized.id,prepared.id);assert.equal(authorized.extensionJobId,continuation.extensionJobId);assert.equal(authorized.state,'needs_review');assert.equal(authorized.lastError,enqueueError);
+    assert.deepEqual(immutable(authorized.contract),immutable(priorContinuationContract));assert.notEqual(authorized.contractHash,priorContinuationHash);assert.equal(authorized.contract.authorization.preparationContinuationOf,priorContinuationHash);
+    const audit=authorized.contract.authorization.preparationContinuations.at(-1);assert.equal(audit.reservedAttemptAt,reservedAttemptAt);assert.equal(audit.phase,'enqueue_ack_failed');assert.equal(audit.flowProjectId,continuation.preparationProof.flowProjectId);assert.equal(audit.previousContractHash,priorContinuationHash);assert.equal(audit.previousReviewedAt,priorContinuationContract.authorization.settingsReview.reviewedAt);
+    assert.equal(authorized.contract.authorization.settingsReview.reviewedAt,new Date(now).toISOString());service.assertFreshSettings(await service.getJob(authorized.id));
+    const afterContinuation=JSON.stringify(await service.getJob(authorized.id));
+    assert.equal((await fetch(continuationUrl,{method:'POST',headers:referenceHeaders,body:JSON.stringify(continuation)})).status,403);
+    await assert.rejects(service.continuePreparation(pair,authorized.id,{...continuation,...identity(authorized)}),/already received its one/);
+    await assert.rejects(service.continuePreparation(pair,authorized.id,{...continuation,...identity(authorized),preparationProof:{...continuation.preparationProof,reservedAttemptAt:reservedAttemptAt+1}}),/already received its one/);
+    assert.equal(JSON.stringify(await service.getJob(authorized.id)),afterContinuation);assert.equal((await db.getAllRows("SELECT * FROM flowpilot_jobs WHERE target_kind='character_reference'")).length,2);
+    mark('Explicit HTTP continuation refreshes only authorization/hash, preserves the same paused job/error/native identity and all frozen content, audits the original reserved attempt, and refuses stale-hash or same-reservation replay without generating.');
     await service.updateStatus(pair,authorized.id,{...identity(authorized),status:'running'});
     const filename=`${authorized.contract.downloadName}.png`,buffer=await image(12);
     await assert.rejects(service.importResult(pair,authorized.id,identity(authorized),{buffer,filename,downloadId:51,contentType:'image/png'}),/completed/);
@@ -205,6 +263,44 @@ async function flowpilotCharacterReferenceTests(){
     await service.cancel(authorized.id,{confirmResolved:true});
     assert.equal((await fetch(base+`/api/flowpilot/bridge/jobs/${authorized.id}/references/revision_source_front`,{method:'POST',headers:referenceHeaders,body:'{}'})).status,403,'Cancelled jobs cannot transfer references');
     mark('A fresh final submission check pauses an expired model/credit review without expiring normal completed-result monitoring or automatically resubmitting.');
+
+    // The shipped bridge talks to this isolated API; native helper spies never touch Flow.
+    const continuationMaster=await visuals.reviseMaster(parent.id,{...binding,confirmed:true,reason:'DISPOSABLE existing reserved preparation continuation.'}),continuationPlan=await visuals.characterFrontPlan(continuationMaster.id);
+    const fixturePrepared=await service.prepareCharacter(continuationMaster.id,{requirementsApproved:true,rightsConfirmed:true,targetSnapshotHash:continuationPlan.targetSnapshotHash,promptSha256:continuationPlan.promptSha256,sourceSha256:continuationPlan.source.sha256});
+    let fixtureAuthorized=await service.authorize(fixturePrepared.id,{...consent,settingsReview:{confirmed:true,model:'Offline model',expectedCredits:0}});
+    const fixtureIdentity=identity(fixtureAuthorized),fixtureReservedAt=now,fixtureProjectId='11111111-2222-4333-8444-555555555555';
+    await service.updateStatus(pair,fixtureAuthorized.id,{...fixtureIdentity,status:'needs_review',error:enqueueError});
+    const fixtureRecord={pairId:pair.id,contractHash:fixtureAuthorized.contractHash,extensionJobId:fixtureIdentity.extensionJobId,receivedAt:now,attemptedAt:fixtureReservedAt,imported:false,receipt:null,lastError:FlowStudio.REVIEW_ERROR,immutableContract:FlowStudio.immutableContract(fixtureAuthorized.contract)};
+    const fixtureState=FlowCore.initialState(),fixtureNative=FlowCore.validateJob({prompt:fixtureAuthorized.contract.prompt,title:'DISPOSABLE existing native reservation',mode:'Image',ratio:'16:9',outputs:1,model:'Offline model',downloadName:fixtureAuthorized.contract.downloadName,assetIds:fixtureAuthorized.contract.references.map(ref=>`studio_${fixtureAuthorized.id}_${ref.id}`)});
+    fixtureNative.id=fixtureIdentity.extensionJobId;fixtureNative.status='needs_review';fixtureNative.error=FlowStudio.ENQUEUE_ACK_ERROR;fixtureNative.createdAt=fixtureReservedAt;fixtureNative.studio={jobId:fixtureAuthorized.id,pairId:pair.id,...FlowStudio.identity(fixtureAuthorized.contract,fixtureNative.id),promptSha256:fixtureAuthorized.contract.promptSha256};
+    fixtureState.jobs=[fixtureNative];fixtureState.mode='paused';fixtureState.runSubmissions=0;fixtureState.agentStopAfterJob=fixtureNative.id;
+    const cache={[FlowStudio.CONNECTION]:{pairId:pair.id,token:connection.token},[FlowStudio.PENDING]:FlowStudio.validateContract(fixtureAuthorized.contract,pair.id),[FlowStudio.JOBS]:{[fixtureAuthorized.id]:fixtureRecord}},clone=value=>value===undefined?undefined:JSON.parse(JSON.stringify(value));
+    const chrome={storage:{local:{get:async key=>({[key]:clone(cache[key])}),set:async values=>Object.assign(cache,clone(values))}}};
+    let nativePreflight=0,nativePrepareAck=0,nativeCommit=0,nativePause=0,enqueues=0,ticks=0,uploads=0;
+    const originalNow=Date.now;now+=SETTINGS_REVIEW_MAX_AGE+1000;await service.poll(pair,features);
+    try{
+      Date.now=()=>now;
+      const bridge=createBridge({chrome,crypto:crypto.webcrypto,studio:FlowStudio,core:FlowCore,getState:()=>fixtureState,assets:{put:async()=>{uploads++;}},assertTarget:async()=>({url:`https://flow.google.com/project/${fixtureProjectId}`}),
+        preflight:async()=>{nativePreflight++;return {url:`https://flow.google.com/project/${fixtureProjectId}`};},
+        prepareContinuation:async(contract,record)=>{nativePrepareAck++;assert.equal(FlowStudio.continuationPhase(contract,record,fixtureNative,fixtureState,true),true);return {acknowledged:true,flowProjectId:fixtureProjectId};},
+        commitContinuation:async(oldContract,record,renewed,records)=>{
+          nativeCommit++;assert.equal((await service.getJob(renewed.id)).state,'running','Server status acknowledgement must precede native continuation');assert.equal(record.contractHash,oldContract.contractHash);assert.equal(record.attemptedAt,fixtureReservedAt);
+          record.contractHash=renewed.contractHash;record.preparationContinuationAt=Date.now();record.continuationFlowProjectId=fixtureProjectId;delete record.continuationPending;fixtureNative.studio.contractHash=renewed.contractHash;fixtureNative.status='pending';fixtureNative.error=null;
+          await chrome.storage.local.set({[FlowStudio.PENDING]:renewed,[FlowStudio.JOBS]:records});fixtureState.mode='running';return {jobId:fixtureNative.id};
+        },
+        pauseContinuation:async()=>{nativePause++;fixtureState.mode='paused';fixtureNative.status='needs_review';},enqueueSingle:async()=>{enqueues++;},tick:async()=>{ticks++;},
+        fetch:async(url,options)=>{assert.ok(url.startsWith(FlowStudio.BASE+FlowStudio.PATH));return fetch(base+new URL(url).pathname,{...options,headers:{...options.headers,Origin:origin}});}});
+      assert.equal((await bridge.sync()).canContinuePreparation,true);assert.throws(()=>FlowStudio.assertFreshSettings(cache[FlowStudio.PENDING]),/Review the current Flow model/);
+      const initialFixtureHash=fixtureAuthorized.contractHash,fixtureRows=(await db.getAllRows('SELECT id FROM flowpilot_jobs')).length;
+      const summary=await bridge.continuePreparation({studioJobId:fixtureAuthorized.id,settingsReviewed:true,authorizeCreditUse:true,rightsConfirmed:true,requirementsApproved:true,model:'Offline model',expectedCredits:0});
+      fixtureAuthorized=service.publicJob(await service.getJob(fixtureAuthorized.id));
+      assert.equal(summary.studioJobId,fixturePrepared.id);assert.equal(summary.extensionJobId,fixtureNative.id);assert.equal(fixtureAuthorized.state,'running');assert.equal(fixtureState.jobs.length,1);assert.equal(fixtureNative.status,'pending');assert.equal(fixtureNative.submittedAt,null);assert.equal(fixtureNative.results.length,0);
+      assert.notEqual(fixtureAuthorized.contractHash,initialFixtureHash);assert.equal(cache[FlowStudio.JOBS][fixturePrepared.id].attemptedAt,fixtureReservedAt);assert.equal(cache[FlowStudio.JOBS][fixturePrepared.id].contractHash,fixtureAuthorized.contractHash);assert.equal(fixtureNative.studio.contractHash,fixtureAuthorized.contractHash);assert.equal((await db.getAllRows('SELECT id FROM flowpilot_jobs')).length,fixtureRows);
+      assert.equal(fixtureAuthorized.contract.authorization.preparationContinuationOf,initialFixtureHash);assert.equal(fixtureAuthorized.contract.authorization.preparationContinuations.at(-1).flowProjectId,fixtureProjectId);assert.equal(await bridge.validateSubmission(fixtureNative),true);
+      assert.equal(nativePreflight,1);assert.equal(nativePrepareAck,1);assert.equal(nativeCommit,1);assert.equal(nativePause,0);assert.equal(enqueues,0);assert.equal(ticks,1);assert.equal(uploads,0);assert.ok(!JSON.stringify(summary).includes(connection.token));
+    }finally{Date.now=originalNow;}
+    await service.cancel(fixtureAuthorized.id,{confirmResolved:true});
+    mark('Shipped bridge continues the same reserved pre-submit native identity through real fixture HTTP and acknowledged helpers, preserving the attempt and frozen request with no re-enqueue/upload/provider action; final submission authorization remains bound and fresh.');
     const currentSecond=await visuals.master(second.id),savedSpec=currentSecond.snapshot.spec;
     await db.executeQuery('UPDATE character_masters SET spec=? WHERE id=?',[JSON.stringify({...currentSecond.spec,design:currentSecond.spec.design+' Changed after preparation.'}),second.id]);
     await assert.rejects(service.revalidate(await service.getJob(secondJob.id)),/changed/);

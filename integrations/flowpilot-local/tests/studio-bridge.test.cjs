@@ -25,7 +25,7 @@ async function harness(options={}){
     if(url.endsWith('/result')){serverImported=true;return options.importAckLost?new Response('Lost JSON acknowledgement',{status:200}):json({sceneId:'scene_fixture',approved:false});}
     throw Error('Unknown offline route');
   };
-  const dependencies={chrome,fetch,crypto:crypto.webcrypto,assets:{put:async asset=>assetRows.push(asset)},core:C,studio:S,getState:()=>state,assertTarget:async()=>{if(options.noTarget)throw Error('Connect a Flow project first.');},enqueueSingle:async job=>{enqueues++;if(options.failEnqueue)throw Error('Uncertain queue acknowledgement');state.jobs.unshift(job);state.agentStopAfterJob=job.id;return {jobId:job.id};},tick:async()=>{ticks++;},locked:handler=>Promise.resolve().then(handler)};
+  const dependencies={chrome,fetch,crypto:crypto.webcrypto,assets:{put:async asset=>assetRows.push(asset)},core:C,studio:S,getState:()=>state,assertTarget:async()=>{if(options.noTarget)throw Error('Connect a Flow project first.');},preflight:async()=>{},enqueueSingle:async job=>{enqueues++;if(options.failEnqueue)throw Error('Uncertain queue acknowledgement');state.jobs.unshift(job);state.agentStopAfterJob=job.id;return {jobId:job.id};},tick:async()=>{ticks++;},locked:handler=>Promise.resolve().then(handler)};
   const bridge=create(dependencies);await bridge.pair('fixture-code');
   return {bridge,dependencies,storage,requests,assetRows,state,downloads,listeners,get enqueues(){return enqueues;},get ticks(){return ticks;},setContract:value=>current=value,setBlocked:message=>{current=null;blocked=message;}};
 }

@@ -10,6 +10,9 @@
   const renewal=document.createElement("div");renewal.id="studioRenewReview";renewal.hidden=true;
   renewal.innerHTML=`<details><summary>Review and renew this unused front job</summary><p class="hint">Check the exact prompt and preserved r1 reference above, then inspect the same Flow project: Image, 16:9, one output. Enter the model and expected credits currently displayed there. Unknown credits cannot be entered as zero. Renewal keeps this same job and does not start generation.</p><label>Current Flow image model<input id="studioRenewModel" type="text" maxlength="120" autocomplete="off" placeholder="Exact model displayed in Flow"></label><label>Current displayed expected credits<input id="studioRenewCredits" type="number" min="0" step="any" autocomplete="off" placeholder="Enter only a known displayed estimate"></label><label class="checkbox"><input id="studioRenewConsent" type="checkbox"><span>I have reviewed this front prompt, the preserved reference and its rights, and the current Flow settings. I authorize renewal for this same unused job and one front generation with these displayed credits.</span></label><button id="studioRenewAuthorization" class="secondary" type="button" disabled>Renew this job's authorization only</button><p class="hint">Generation stays separate. Any earlier submission or queue entry blocks renewal; no job is reset or retried.</p></details>`;
   $("studioSettingsReview").after(renewal);
+  const continuation=document.createElement("div");continuation.id="studioPreparationContinuation";continuation.hidden=true;
+  continuation.innerHTML=`<p class="hint">This existing reservation stopped at the initial page acknowledgement. Continuation preserves its job and attempt identity and can complete its one authorized generation. Check the actual Flow settings still match the reviewed model, Image, 16:9 and one output. Billed credits remain unverified.</p><label class="checkbox"><input id="studioContinueConsent" type="checkbox"><span>I have rechecked the prompt, reference rights, current Flow model and displayed expected credits. I authorize this same reserved front job to continue preparation and complete its one generation.</span></label><button id="studioContinuePreparation" class="primary" type="button" disabled>Continue existing preparation once</button>`;
+  $("studioSettingsReview").after(continuation);
   const restore=document.createElement("button");restore.id="studioRestoreConnection";restore.className="primary";restore.type="button";restore.textContent="Restore existing connection";
   const firstPair=$("studioPair"),codeRow=firstPair.parentElement;codeRow.classList.add("wrap");firstPair.replaceWith(restore);
   const firstSetup=document.createElement("details"),setupTitle=document.createElement("summary"),setupHint=document.createElement("p");
@@ -21,6 +24,7 @@
   if(demo){$("studioBridgeStatus").textContent="Extension preview only. Open the installed FlowPilot side panel in Chrome to connect.";$("studioRefresh").disabled=true;$("studioPair").disabled=true;$("studioRestoreConnection").disabled=true;}
   function enableActions(){
     $("studioGenerateOnce").disabled=busy||!current?.canGenerate||!$("studioGenerationConsent").checked;
+    $("studioContinuePreparation").disabled=busy||!current?.canContinuePreparation||!$("studioContinueConsent").checked;
     const model=$("studioRenewModel").value.trim(),credits=$("studioRenewCredits").value.trim();
     $("studioRenewAuthorization").disabled=busy||!current?.canRenew||!$("studioRenewConsent").checked||!model||credits===""||!Number.isFinite(Number(credits))||Number(credits)<0;
   }
@@ -30,8 +34,9 @@
     $("studioSceneDetails").hidden=!value.scene;$("studioDisconnect").disabled=!value.connected;
     $("studioRestoreConnection").hidden=value.connected;
     const reviewKey=`${value.studioJobId}:${value.authorizationHash||""}:${value.scene?.settingsReview?.reviewedAt||""}`;
-    if(value.studioJobId!==lastJob||reviewKey!==lastReview){$("studioGenerationConsent").checked=false;$("studioRenewConsent").checked=false;$("studioRenewModel").value="";$("studioRenewCredits").value="";lastJob=value.studioJobId;lastReview=reviewKey;}
+    if(value.studioJobId!==lastJob||reviewKey!==lastReview){$("studioGenerationConsent").checked=false;$("studioContinueConsent").checked=false;$("studioRenewConsent").checked=false;$("studioRenewModel").value="";$("studioRenewCredits").value="";lastJob=value.studioJobId;lastReview=reviewKey;}
     $("studioRenewReview").hidden=!value.canRenew;
+    $("studioPreparationContinuation").hidden=!value.canContinuePreparation;
     if(value.scene){
       const character=value.scene.kind==="character_reference";
       $("studioSceneIdentity").textContent=`${character?"Character Master front":"Current scene"}: ${value.scene.label} · revision ${value.scene.revision}`;$("studioScenePrompt").value=value.scene.prompt;
@@ -75,6 +80,13 @@
   });
   action("studioDisconnect",async()=>{render(await invoke("STUDIO_DISCONNECT"));$("studioGenerationConsent").checked=false;});
   $("studioGenerationConsent").addEventListener("change",enableActions);
+  $("studioContinueConsent").addEventListener("change",enableActions);
+  action("studioContinuePreparation",async()=>{
+    const model=current?.scene?.model,expectedCredits=current?.scene?.settingsReview?.expectedCredits;
+    if(!current?.canContinuePreparation||!$("studioContinueConsent").checked||typeof model!=="string"||!model.trim()||typeof expectedCredits!=="number"||!Number.isFinite(expectedCredits)||expectedCredits<0)throw Error("Review the current model, known displayed credits, prompt and reference before continuing this existing reservation.");
+    render(await invoke("STUDIO_CONTINUE_PREPARATION",{studioJobId:current.studioJobId,model,expectedCredits,settingsReviewed:true,authorizeCreditUse:true,rightsConfirmed:true,requirementsApproved:true}));
+    $("studioGenerationConsent").checked=false;$("studioContinueConsent").checked=false;await panel.refresh();
+  });
   for(const id of ["studioRenewModel","studioRenewCredits","studioRenewConsent"])$(id).addEventListener(id==="studioRenewConsent"?"change":"input",()=>{$("studioRenewConsent").checked=id==="studioRenewConsent"?$(id).checked:false;enableActions();});
   action("studioRenewAuthorization",async()=>{
     const model=$("studioRenewModel").value.trim(),estimate=$("studioRenewCredits").value.trim(),expectedCredits=Number(estimate);

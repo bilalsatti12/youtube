@@ -1,4 +1,4 @@
-/* global importScripts, FlowCore, chrome, FlowAssets, HTMLInputElement, atob, DataTransfer, File, Event, FlowDownloadTap, crypto, FlowAgent, FlowStudioBridge */
+/* global importScripts, FlowCore, chrome, FlowAssets, HTMLInputElement, atob, DataTransfer, File, Event, FlowDownloadTap, crypto, FlowAgent, FlowStudio, FlowStudioBridge */
 "use strict";
 importScripts("lib/core.js", "lib/assets.js", "lib/agent.js", "lib/download-tap.js", "lib/studio.js");
 const C = FlowCore;
@@ -269,9 +269,47 @@ async function enqueueSingle(job) {
   // Persist this exact identity before a page action can have an uncertain acknowledgement.
   await save();
   try {await page("RESET_INTERRUPT");}
-  catch(error){review(job,"The scene was queued but Flow did not acknowledge preparation. Inspect the queue before continuing.");await save();throw error;}
+  catch(error){review(job,FlowStudio.ENQUEUE_ACK_ERROR);await save();throw error;}
   log("info",`Agent queued ${job.title}.`,job.id);await save();return {jobId:job.id};
 }
+async function studioPagePreflight(){
+  const tab=await target(),reply=await page("PING");
+  if(reply?.release!=="1.3.1")throw Error("Refresh the connected Flow tab to load the current helper before reserving a Studio job.");
+  return tab;
+}
+async function prepareStudioContinuation(contract,record){
+  const job=state.jobs.find(item=>item.id===record.extensionJobId);
+  if(pauseRequested||!FlowStudio.continuationPhase(contract,record,job,state,true))throw Error("This reserved job is not at the unstarted enqueue boundary or was paused by its creator.");
+  const tab=await studioPagePreflight(),flowProjectId=C.projectID(tab.url);
+  await page("RESET_INTERRUPT");
+  const latest=await target();
+  if(pauseRequested||C.projectID(latest.url)!==flowProjectId||!FlowStudio.continuationPhase(contract,record,job,state,true))throw Error("Preparation continuation was paused or its exact Flow target changed.");
+  return {acknowledged:true,flowProjectId};
+}
+async function commitStudioContinuation(contract,record,renewed,records){
+  const job=state.jobs.find(item=>item.id===record.extensionJobId);
+  if(pauseRequested||!FlowStudio.continuationPhase(contract,record,job,state,true))throw Error("The reserved preparation changed before its continuation was committed.");
+  const tab=await target();
+  if(C.projectID(tab.url)!==record.continuationPending.flowProjectId)throw Error("The authorized Flow project changed before preparation continuation.");
+  record.preparationContinuationAudit={continuedAt:Date.now(),originalNativeError:job.error,originalRecordError:record.lastError||null,reservedAttemptAt:record.attemptedAt,previousContractHash:contract.contractHash};
+  job.studio.contractHash=renewed.contractHash;job.status="pending";job.error=null;
+  record.contractHash=renewed.contractHash;record.preparationContinuationAt=Date.now();record.continuationFlowProjectId=record.continuationPending.flowProjectId;
+  delete record.continuationPending;record.lastError=null;
+  // Cache acknowledgement precedes enabling the existing queue; no new job is enqueued.
+  state.mode="paused";
+  await chrome.storage.local.set({flowpilot:state,[FlowStudio.JOBS]:records,[FlowStudio.PENDING]:renewed});
+  if(pauseRequested)throw Error("Preparation continuation was paused before the existing queue could resume.");
+  state.mode="running";await save();
+  if(pauseRequested)throw Error("Preparation continuation was paused while queue acknowledgement was pending.");
+  return {jobId:job.id};
+}
+async function pauseStudioContinuation(id){
+  pauseRequested=true;state.mode="paused";
+  const job=state.jobs.find(item=>item.id===id);
+  if(job?.submittedAt===null&&["pending","needs_review"].includes(job.status)){job.status="needs_review";job.error="Preparation continuation acknowledgement is uncertain. Keep the reserved job paused; no automatic continuation or generation retry is allowed.";}
+  await save();
+}
+globalThis.FlowStudioNative={preflight:studioPagePreflight,prepareContinuation:prepareStudioContinuation,commitContinuation:commitStudioContinuation,pauseContinuation:pauseStudioContinuation};
 async function command(msg,sender) {
   switch(msg.type) {
     case "GET_STATE":return state;

@@ -330,6 +330,32 @@ class FlowPilotService {
       return {job:this.publicJob(await this.getJob(id))};
     });
   }
+  async continuePreparation(pair,id,input={}) {
+    if(['settingsReviewed','authorizeCreditUse','rightsConfirmed','requirementsApproved'].some(key=>input[key]!==true))error('Explicit current settings review and one-image credit/rights authorization are required for existing preparation.',400);
+    const proof=input.preparationProof;
+    if(!proof||proof.phase!=='enqueue_ack_failed'||!Number.isSafeInteger(proof.reservedAttemptAt)||proof.reservedAttemptAt<=0||proof.reservedAttemptAt>this.clock()+60000||typeof proof.flowProjectId!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(proof.flowProjectId)||proof.submittedAt!==null||proof.results!==0||proof.baseline!==0||proof.queueEntries!==1||proof.preparationStarted!==false)error('Only the exact reserved job with no started preparation or submission can continue.',400);
+    return this.locked(async()=>{
+      const latest=await this.currentPair(pair),job=await this.getJob(id),external=this.identity(job,pair,input);
+      const empty=value=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===0;
+      const allowedErrors=['The job was reserved but preparation acknowledgement is uncertain. Inspect the existing queue; do not generate it again.','Inspect this job in the FlowPilot queue and connected Flow tab. No automatic generation retry is allowed.'];
+      if(job.target_kind!=='character_reference'||job.state!=='needs_review'||!job.extension_job_id||job.extension_job_id!==external||!empty(job.receipt)||!empty(job.result)||!allowedErrors.includes(job.last_error))error('Only the existing reserved character job paused before preparation can continue.');
+      if(!Number.isFinite(Date.parse(job.contract.createdAt))||proof.reservedAttemptAt<Date.parse(job.contract.createdAt))error('The reserved attempt predates the intact request creation. Inspect its existing history.');
+      if(!(await this.status()).connected||!this.supportedKinds(latest).includes('character_reference'))error('Refresh the same paired character-capable extension before reviewing existing preparation.');
+      const {contractHash:previousHash,...frozen}=job.contract,prior=job.contract.authorization,review=prior?.settingsReview;
+      if(previousHash!==job.contract_hash||hash(JSON.stringify(frozen))!==previousHash||prior?.generation!==true||prior.rightsConfirmed!==true||prior.requirementsApproved!==true||review?.confirmed!==true||!Number.isFinite(Date.parse(review.reviewedAt)))error('The existing authorized contract is not intact. Preparation continuation is blocked.');
+      const settingsReview=this.settingsReview({confirmed:true,model:input.model,expectedCredits:input.expectedCredits});
+      if(input.model!==job.contract.model||settingsReview.model!==review.model||settingsReview.expectedCredits!==review.expectedCredits)error('The actual model or displayed credit estimate changed. Existing preparation cannot alter its reviewed settings.');
+      await this.revalidate(job);
+      const continuations=prior.preparationContinuations===undefined?[]:prior.preparationContinuations;
+      if(!Array.isArray(continuations))error('The preparation continuation history is invalid. Inspect the existing job.');
+      if(continuations.length)error('This job already received its one preparation continuation grant. Inspect its acknowledgement; no automatic repeat is allowed.');
+      const at=this.now(),contract={...frozen,authorization:{...prior,authorizedAt:at,settingsReview,preparationContinuationOf:previousHash,preparationContinuations:[...continuations,{continuedAt:at,previousContractHash:previousHash,previousAuthorizedAt:prior.authorizedAt,previousReviewedAt:review.reviewedAt,reservedAttemptAt:proof.reservedAttemptAt,phase:proof.phase,flowProjectId:proof.flowProjectId}]}};
+      const contractHash=hash(JSON.stringify(contract));contract.contractHash=contractHash;
+      const updated=await this.db.executeQuery("UPDATE flowpilot_jobs SET contract=?,contract_hash=?,updated_at=? WHERE id=? AND state='needs_review' AND pair_id=? AND extension_job_id=? AND contract_hash=? AND receipt=? AND result=? AND last_error=?",[JSON.stringify(contract),contractHash,at,id,pair.id,external,previousHash,JSON.stringify(job.receipt),JSON.stringify(job.result),job.last_error]);
+      if(updated.changes!==1)error('The reserved job changed during preparation continuation. Inspect it; no retry or generation was started.');
+      return {job:this.publicJob(await this.getJob(id))};
+    });
+  }
   async poll(pair,input) {
     this.checkVersion(input);
     const rawPair=await this.db.getSetting('flowpilot_pairing'),latest=JSON.parse(rawPair||'null');

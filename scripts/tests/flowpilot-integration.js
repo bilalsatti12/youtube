@@ -207,7 +207,7 @@ async function apiAndExtensionChecks(f, checks) {
     const { create } = require('../../integrations/flowpilot-local/extension/studio-background');
     const core = require('../../integrations/flowpilot-local/extension/lib/core');
     const storage = {}, queue = { jobs: [], mode: 'idle' }, assets = [], requests = [], downloads = [];
-    let queueSubmissions = 0;
+    let queueSubmissions = 0, helperProbes = 0;
     const bridgeFetch = async (url, options = {}) => {
       const target = new URL(url); assert.equal(target.origin, FlowStudio.BASE);
       assert.equal(options.credentials, 'omit'); assert.equal(options.redirect, 'error');
@@ -221,7 +221,7 @@ async function apiAndExtensionChecks(f, checks) {
       remove: async keys => { for (const key of Array.isArray(keys) ? keys : [keys]) delete storage[key]; }
     } }, downloads: { search: async query => downloads.filter(item => item.id === query.id) } };
     const bridge = create({ chrome, fetch: bridgeFetch, crypto: crypto.webcrypto, assets: { put: async asset => { assets.push(asset); } }, core, studio: FlowStudio,
-      getState: () => queue, assertTarget: async () => {}, enqueueSingle: async job => { queueSubmissions++; queue.jobs.push(job); }, tick: async () => {} });
+      getState: () => queue, assertTarget: async () => {}, preflight: async () => { helperProbes++; assert.equal(storage[FlowStudio.JOBS]?.[storage[FlowStudio.PENDING]?.id]?.attemptedAt, null); }, enqueueSingle: async job => { queueSubmissions++; queue.jobs.push(job); }, tick: async () => {} });
     const challenge = await studio.flowpilot.pairingCode();
     await bridge.pair(challenge.code);
     const connection = storage[FlowStudio.CONNECTION];
@@ -241,6 +241,7 @@ async function apiAndExtensionChecks(f, checks) {
     await bridge.generate(prepared.id);
     await bridge.generate(prepared.id);
     assert.equal(queueSubmissions, 1);
+    assert.equal(helperProbes, 1, 'Only the first reservation probes the helper; an attempted job is never re-reserved');
     assert.equal(queue.jobs[0].prompt, authorized.contract.prompt);
     assert.equal(queue.jobs[0].ratio, '16:9'); assert.equal(queue.jobs[0].outputs, 1);
     assert.equal(queue.jobs[0].studio.sceneId, diagram.id);

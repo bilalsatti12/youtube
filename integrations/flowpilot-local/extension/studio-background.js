@@ -3,7 +3,7 @@
 (function(root){
   "use strict";
   function create(dependencies){
-    const {chrome,fetch,crypto,assets,core,getState,assertTarget,enqueueSingle,tick}=dependencies,S=dependencies.studio||root.FlowStudio;
+    const {chrome,fetch,crypto,assets,core,getState,assertTarget,enqueueSingle,tick,preflight,prepareContinuation,commitContinuation,pauseContinuation}=dependencies,S=dependencies.studio||root.FlowStudio;
     const load=async key=>(await chrome.storage.local.get(key))[key];
     const store=async(key,value)=>chrome.storage.local.set({[key]:value});
     async function connection(){const value=await load(S.CONNECTION);if(!value||!S.id(value.pairId)||typeof value.token!=="string"||!value.token)throw Error("Pair FlowPilot with Studio first.");return value;}
@@ -38,7 +38,7 @@
       });
       return {connectionStored:auth!==undefined,pendingJobId:S.id(pending?.id)?pending.id:null,recordStorePresent:saved!==undefined,recordStoreValid:validStore,savedRecordCount:entries.length,truncated:entries.length>records.length,nativeQueueReadable:Array.isArray(native),records};
     }
-    async function reviewedTarget(record,projectId=record?.recoveryFlowProjectId){
+    async function reviewedTarget(record,projectId=record?.continuationFlowProjectId!==undefined?record.continuationFlowProjectId:record?.recoveryFlowProjectId){
       const tab=await assertTarget();
       if(projectId!==undefined&&(typeof projectId!=="string"||core.projectID(tab?.url)!==projectId))throw Error("Return to the original creator-authorized Flow project before continuing this front job.");
       return tab;
@@ -105,7 +105,7 @@
       const context=await current();if(!context.auth||!context.contract||!context.record)return S.panelSummary(context.auth,context.contract,context.record,context.job);
       const {contract,records,record,job}=context;
       if(record.pairId!==context.auth.pairId||record.contractHash!==contract.contractHash)throw Error("Studio job identity changed. No generation will be repeated.");
-      if(record.blocked||record.renewalPending||record.recoveryPending)return S.panelSummary(context.auth,contract,record,job);
+      if(record.blocked||record.renewalPending||record.recoveryPending||record.continuationPending)return S.panelSummary(context.auth,contract,record,job,getState());
       if(!record.imported){
         const state=S.status(job,record.attemptedAt);
         record.receipt=await receipt(job,contract)||record.receipt||null;
@@ -115,7 +115,7 @@
         const response=await postStatus(contract,record,state,error,record.receipt),serverState=response?.state||response?.status||response?.job?.status;
         if(serverState==="imported_pending_review") {record.imported=true;record.importedAt=Date.now();record.lastError=null;await store(S.JOBS,records);}
       }
-      return S.panelSummary(context.auth,contract,record,job);
+      return S.panelSummary(context.auth,contract,record,job,getState());
     }
     async function pair(code){
       if(typeof code!=="string"||!code.trim()||code.length>80)throw Error("Enter the pairing code shown in Studio.");
@@ -145,7 +145,7 @@
         const records=existing.records,record=records[contract.id];
         if(contract.target?.kind==="character_reference"&&!record&&(result.jobState!=="queued"||getState().jobs.some(item=>item.id===`studio_${contract.id}`)))throw Error("Saved character job history is missing. Receiving this request cannot recreate an unused attempt record or reset an existing native queue entry.");
         if(record&&(record.contractHash!==contract.contractHash||record.pairId!==contract.pairId))throw Error("A Studio job identity was reused with different content. Generation is blocked.");
-        if(record?.renewalPending||record?.recoveryPending)return S.panelSummary(auth,existing.contract,record,existing.job);
+        if(record?.renewalPending||record?.recoveryPending||record?.continuationPending)return S.panelSummary(auth,existing.contract,record,existing.job,getState());
         if(record&&existing.contract?.id===contract.id){
           const previous={...existing.contract},incoming={...contract};
           // Earlier adapters omitted creation metadata. Only the same authenticated
@@ -163,7 +163,7 @@
     async function renewAuthorization(message){
       const {auth,contract,records,record,job}=await current();
       if(!auth||!contract||contract.id!==message.studioJobId||contract.target?.kind!=="character_reference"||!record||record.pairId!==auth.pairId||contract.pairId!==auth.pairId||record.contractHash!==contract.contractHash)throw Error("Receive this exact character job before renewing its authorization.");
-      if(record.attemptedAt!==null||record.imported!==false||record.blocked||record.receipt||record.lastError||record.renewalPending||record.recoveryPending||job||getState().jobs.some(item=>item.id===record.extensionJobId))throw Error("This job has an attempt, queue entry or uncertain state. Authorization cannot be renewed or generation repeated.");
+      if(record.attemptedAt!==null||record.imported!==false||record.blocked||record.receipt||record.lastError||record.renewalPending||record.recoveryPending||record.continuationPending||job||getState().jobs.some(item=>item.id===record.extensionJobId))throw Error("This job has an attempt, queue entry or uncertain state. Authorization cannot be renewed or generation repeated.");
       if(typeof record.immutableContract!=="string"||!Number.isFinite(Date.parse(contract.createdAt)))throw Error("Receive / refresh the unchanged existing job once before reviewing renewal.");
       if(["confirmUnused","settingsReviewed","authorizeCreditUse","rightsConfirmed","requirementsApproved"].some(key=>message[key]!==true)||typeof message.model!=="string"||message.model!==contract.model||typeof message.expectedCredits!=="number"||!Number.isFinite(message.expectedCredits)||message.expectedCredits<0||message.expectedCredits!==contract.authorization?.settingsReview?.expectedCredits)throw Error("Personally review the same actual model and displayed credits, then explicitly authorize this one unused job. Changed settings require review.");
       if(await S.sha256(new TextEncoder().encode(contract.prompt),crypto)!==contract.promptSha256)throw Error("The frozen character prompt changed. Renewal is blocked.");
@@ -192,10 +192,46 @@
         throw Error(record.lastError);
       }
     }
+    async function continuePreparation(message){
+      const {auth,contract,records,record,job}=await current();
+      if(!auth||!contract||contract.id!==message.studioJobId||record?.pairId!==auth.pairId||contract.pairId!==auth.pairId||!S.continuationPhase(contract,record,job,getState()))throw Error("This exact reserved job lacks proof that preparation never started. Keep its queue and attempt history unchanged.");
+      if(["settingsReviewed","authorizeCreditUse","rightsConfirmed","requirementsApproved"].some(key=>message[key]!==true)||message.model!==contract.model||typeof message.expectedCredits!=="number"||!Number.isFinite(message.expectedCredits)||message.expectedCredits<0||message.expectedCredits!==contract.authorization.settingsReview.expectedCredits)throw Error("Freshly review the same Flow model, known expected credits, reference rights and this one reserved front before continuing preparation.");
+      if([preflight,prepareContinuation,commitContinuation,pauseContinuation].some(helper=>typeof helper!=="function"))throw Error("Reload the updated native preparation helpers before continuing this reserved job.");
+      if(await S.sha256(new TextEncoder().encode(contract.prompt),crypto)!==contract.promptSha256)throw Error("The reserved prompt fingerprint changed. Preparation remains paused.");
+      const tab=await preflight(),flowProjectId=core.projectID(tab?.url);
+      if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(flowProjectId||""))throw Error("Connect the exact creator-reviewed Flow project before continuing preparation.");
+      if(record.recoveryFlowProjectId!==undefined&&record.recoveryFlowProjectId!==flowProjectId)throw Error("The preserved authorized Flow project changed.");
+      const pending={contractHash:contract.contractHash,reservedAttemptAt:record.attemptedAt,flowProjectId,requestedAt:Date.now()};
+      record.continuationPending=pending;let renewed;
+      try{
+        await store(S.JOBS,records);
+        const acknowledged=await prepareContinuation(contract,record);
+        if(acknowledged?.acknowledged!==true||acknowledged.flowProjectId!==flowProjectId||!S.continuationPhase(contract,record,job,getState(),true))throw Error("The native preparation boundary was not acknowledged or changed.");
+        const response=await request(`/jobs/${encodeURIComponent(contract.id)}/continue-preparation`,{body:{...S.identity(contract,record.extensionJobId),settingsReviewed:true,authorizeCreditUse:true,rightsConfirmed:true,requirementsApproved:true,model:message.model,expectedCredits:message.expectedCredits,preparationProof:{phase:"enqueue_ack_failed",reservedAttemptAt:record.attemptedAt,flowProjectId,submittedAt:null,results:0,baseline:0,queueEntries:1,preparationStarted:false}}});
+        const next=response?.job,raw=next?.contract,audit=raw?.authorization?.preparationContinuations?.at(-1),empty=value=>!!value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length===0;
+        if(next?.id!==contract.id||next.targetKind!=="character_reference"||next.state!=="needs_review"||next.extensionJobId!==record.extensionJobId||next.contractHash!==raw?.contractHash||!empty(next.receipt)||!empty(next.result)||![S.ENQUEUE_UNCERTAINTY_ERROR,S.REVIEW_ERROR].includes(next.lastError)||raw?.contractHash===contract.contractHash||raw?.authorization?.preparationContinuationOf!==contract.contractHash||audit?.previousContractHash!==contract.contractHash||audit?.phase!=="enqueue_ack_failed"||audit?.reservedAttemptAt!==record.attemptedAt||audit?.flowProjectId!==flowProjectId||raw?.authorization?.requirementsApproved!==true||S.immutableContract(raw)!==record.immutableContract)throw Error("Studio did not preserve this exact reserved preparation and its original attempt.");
+        const validated=S.validateContract(raw,auth.pairId),{contractHash,...unsigned}=raw;
+        S.assertFreshSettings(validated);
+        if(validated.model!==message.model||validated.authorization.settingsReview.expectedCredits!==message.expectedCredits||await S.sha256(new TextEncoder().encode(JSON.stringify(unsigned)),crypto)!==contractHash||!S.continuationPhase(contract,record,job,getState(),true))throw Error("Continuation integrity or reserved native phase changed.");
+        renewed=validated;
+        await reviewedTarget(record,flowProjectId);
+        const running=await postStatus(renewed,record,"running");
+        if(running?.state!=="running"||running.id!==contract.id||running.contractHash!==renewed.contractHash||running.extensionJobId!==record.extensionJobId)throw Error("Studio did not acknowledge the same reserved preparation as running.");
+        await commitContinuation(contract,record,renewed,records);
+        tick().catch(()=>{});
+        return S.panelSummary(auth,renewed,record,getState().jobs.find(item=>item.id===record.extensionJobId),getState());
+      }catch(error){
+        record.continuationPending=pending;record.lastError="Preparation continuation acknowledgement is uncertain. Keep this reserved job paused; no automatic continuation or generation retry is allowed.";
+        await pauseContinuation(record.extensionJobId).catch(()=>{});
+        await store(S.JOBS,records).catch(()=>{});
+        if(renewed)await postStatus(renewed,record,"needs_review",record.lastError).catch(()=>{});
+        throw Error(record.lastError);
+      }
+    }
     async function generate(studioJobId){
       const {auth,contract,records,record,job}=await current();
       if(!auth||!contract||contract.id!==studioJobId||!record||record.pairId!==auth.pairId||record.contractHash!==contract.contractHash)throw Error("Receive the current authorized Studio scene first.");
-      if(record.blocked||record.renewalPending||record.recoveryPending)throw Error("Studio scene requirements need review before generation.");
+      if(record.blocked||record.renewalPending||record.recoveryPending||record.continuationPending)throw Error("Studio scene requirements need review before generation.");
       if(record.attemptedAt){await sync();return {...S.panelSummary(auth,contract,record,job),alreadyAttempted:true};}
       if(contract.target?.kind==="character_reference"&&(record.attemptedAt!==null||getState().jobs.some(item=>item.id===record.extensionJobId)))throw Error("This character job has an uncertain attempt marker or existing queue identity. Inspect it; generation cannot be repeated.");
       S.assertFreshSettings(contract);
@@ -205,6 +241,8 @@
       const refreshed=S.validateContract(fresh.job,auth.pairId);
       if(!S.sameTarget(refreshed,contract)||refreshed.model!==contract.model)throw Error("Studio target or reviewed model changed. Review the exact request again.");
       await reviewedTarget(record);
+      if(typeof preflight!=="function")throw Error("Reload the current Flow helper preflight before reserving a Studio generation.");
+      await preflight();
       const assetIds=[];
       for(const reference of contract.references){
         // Privileged Chrome extension GETs can omit Origin. A JSON POST keeps the
@@ -225,10 +263,10 @@
     async function validateSubmission(job){
       const {auth,contract,records,record}=await current();
       try {
-        if(!job?.studio||!auth||!contract||!record||!record.attemptedAt||record.blocked||record.recoveryPending||record.imported||record.extensionJobId!==job.id||record.pairId!==auth.pairId||record.contractHash!==contract.contractHash||job.studio.jobId!==contract.id||!S.sameTarget(job.studio,contract)||job.studio.contractHash!==contract.contractHash)throw Error("Studio job identity or authorization changed before submission.");
+        if(!job?.studio||!auth||!contract||!record||!record.attemptedAt||record.blocked||record.renewalPending||record.recoveryPending||record.continuationPending||record.imported||record.extensionJobId!==job.id||record.pairId!==auth.pairId||record.contractHash!==contract.contractHash||job.studio.jobId!==contract.id||!S.sameTarget(job.studio,contract)||job.studio.contractHash!==contract.contractHash)throw Error("Studio job identity or authorization changed before submission.");
         if(job.mode!=="Image"||job.ratio!=="16:9"||job.outputs!==1||await S.sha256(new TextEncoder().encode(job.prompt),crypto)!==contract.promptSha256)throw Error("Studio scene settings or prompt changed before submission.");
         if(contract.target?.kind==="character_reference"&&job.model!==contract.model)throw Error("The actual model must match the creator-reviewed character request.");
-        if(record.recoveryFlowProjectId!==undefined)await reviewedTarget(record);
+        if(record.recoveryFlowProjectId!==undefined||record.continuationFlowProjectId!==undefined)await reviewedTarget(record);
         S.assertFreshSettings(contract);
         const fresh=await request("/poll",{body:{version:"1.3.1",adapterVersion:1,adapterBuild:S.ADAPTER_BUILD,supportedTargetKinds:S.SUPPORTED_TARGET_KINDS,submissionJobId:contract.id}});
         if(fresh?.blocked||!["queued","received","running"].includes(fresh?.jobState)||!fresh?.job)throw Error("Studio request was cancelled, changed or needs review before submission.");
@@ -243,7 +281,7 @@
     }
     async function importResult(message){
       const context=await current(),{contract,records,record,job}=context;
-      if(!context.auth||!contract||contract.id!==message.studioJobId||!record?.attemptedAt||record.recoveryPending||record.pairId!==context.auth.pairId)throw Error("Select the exact completed Studio job first.");
+      if(!context.auth||!contract||contract.id!==message.studioJobId||!record?.attemptedAt||record.recoveryPending||record.continuationPending||record.pairId!==context.auth.pairId)throw Error("Select the exact completed Studio job first.");
       if(record.imported)return {imported:true,pendingReview:true,alreadyImported:true};
       const verified=await receipt(job,contract);if(!verified)throw Error("Download this exact job through the existing FlowPilot queue before importing it.");
       if(!S.imageType(message.type)||typeof message.filename!=="string"||message.filename!==verified.filename||message.filename!==S.basename(message.filename)||!Number.isInteger(message.size)||message.size<1||message.size>S.MAX_RESULT||verified.size&&message.size!==verified.size)throw Error("Select this job's exact downloaded PNG, JPEG or WebP file; filename and known size must match its receipt.");
@@ -253,7 +291,7 @@
       record.imported=true;record.importedAt=Date.now();record.lastError=null;record.receipt=verified;await store(S.JOBS,records);return {imported:true,pendingReview:true};
     }
     async function disconnect(){await chrome.storage.local.remove([S.CONNECTION,S.PENDING]);return S.panelSummary(null,null,null,null);}
-    return {pair,restoreConnection,poll,sync,localDiagnostics,renewAuthorization,generate,validateSubmission,importResult,disconnect,current};
+    return {pair,restoreConnection,poll,sync,localDiagnostics,renewAuthorization,continuePreparation,generate,validateSubmission,importResult,disconnect,current};
   }
   function install(dependencies){
     const bridge=create(dependencies),{chrome,locked}=dependencies;
@@ -261,7 +299,7 @@
       if(!String(message?.type||"").startsWith("STUDIO_"))return;
       let allowed=false;try{const url=new URL(sender.url);allowed=sender.id===chrome.runtime.id&&!sender.tab&&url.protocol==="chrome-extension:"&&url.hostname===chrome.runtime.id&&url.pathname==="/panel.html";}catch{/* Reject absent or unrelated sender URLs. */}
       if(!allowed){respond({ok:false,error:"Studio operations require FlowPilot's own panel."});return;}
-      const handlers={STUDIO_PAIR:()=>bridge.pair(message.code),STUDIO_RESTORE_CONNECTION:()=>bridge.restoreConnection(message.code),STUDIO_POLL:()=>bridge.poll(),STUDIO_STATUS:()=>bridge.sync(),STUDIO_LOCAL_DIAGNOSTICS:()=>bridge.localDiagnostics(),STUDIO_RENEW_AUTHORIZATION:()=>bridge.renewAuthorization(message),STUDIO_GENERATE:()=>bridge.generate(message.studioJobId),STUDIO_IMPORT:()=>bridge.importResult(message),STUDIO_DISCONNECT:()=>bridge.disconnect()};
+      const handlers={STUDIO_PAIR:()=>bridge.pair(message.code),STUDIO_RESTORE_CONNECTION:()=>bridge.restoreConnection(message.code),STUDIO_POLL:()=>bridge.poll(),STUDIO_STATUS:()=>bridge.sync(),STUDIO_LOCAL_DIAGNOSTICS:()=>bridge.localDiagnostics(),STUDIO_RENEW_AUTHORIZATION:()=>bridge.renewAuthorization(message),STUDIO_CONTINUE_PREPARATION:()=>bridge.continuePreparation(message),STUDIO_GENERATE:()=>bridge.generate(message.studioJobId),STUDIO_IMPORT:()=>bridge.importResult(message),STUDIO_DISCONNECT:()=>bridge.disconnect()};
       if(!handlers[message.type]){respond({ok:false,error:"Unknown Studio operation."});return;}
       locked(handlers[message.type]).then(data=>respond({ok:true,data}),error=>respond({ok:false,error:String(error?.message||"Studio operation stopped; inspect the existing FlowPilot queue.").replace(/(?:https?|chrome-extension):\/\/\S+/g,"[endpoint]").replace(/Bearer\s+\S+/gi,"[redacted]").slice(0,350)}));return true;
     });return bridge;
@@ -270,5 +308,5 @@
   if(typeof module==="object"&&module.exports)module.exports=root.FlowStudioBridge;
 })(typeof globalThis!=="undefined"?globalThis:this);
 if(typeof chrome!=="undefined"&&typeof locked==="function"){
-  FlowStudioBridge.active=FlowStudioBridge.install({chrome,fetch,crypto,assets:FlowAssets,core:FlowCore,studio:FlowStudio,locked,getState:()=>state,assertTarget:target,enqueueSingle,tick});
+  FlowStudioBridge.active=FlowStudioBridge.install({chrome,fetch,crypto,assets:FlowAssets,core:FlowCore,studio:FlowStudio,locked,getState:()=>state,assertTarget:target,...globalThis.FlowStudioNative,enqueueSingle,tick});
 }
