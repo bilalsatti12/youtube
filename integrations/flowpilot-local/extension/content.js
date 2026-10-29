@@ -111,6 +111,10 @@
   function blocker(settings) {
     const dialogs=query('[role="alertdialog"], [role="dialog"]');
     if(dialogs.some(el=>/verify|captcha|unusual traffic|sign in|upgrade|credits/i.test(label(el))))return "Flow needs attention: verification, sign-in, credits, or an account dialog.";
+    // Flow can render this provider warning outside its alert/snackbar components.
+    const recaptchaWarning="Could not connect to the reCAPTCHA service. Please check your internet connection and reload to get a reCAPTCHA challenge.";
+    const authoredText='input,textarea,[contenteditable],[role="textbox"],[role="listbox"],[role="option"],flow-base-prompt-box,flow-grid-tile-container,[data-media-id],pre,code';
+    if(query('div,span,p,[role="alert"],[role="status"]').some(el=>C.normalize(el.innerText)===recaptchaWarning&&!el.closest(authoredText)&&!el.querySelector(authoredText)))return "Flow needs attention: could not connect to the reCAPTCHA service. Inspect Flow; no automatic resubmission is allowed.";
     const errors=query(settings.selectors.errors).map(e=>C.normalize(e.innerText)).filter(Boolean);
     return errors.find(t=>/too many|rate limit|try again|failed|unable|went wrong|not allowed|policy|credits|quota|unusual traffic/i.test(t)) || null;
   }
