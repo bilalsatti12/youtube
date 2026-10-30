@@ -101,6 +101,7 @@ data/videos/
 data/thumbnails/
 data/scene-assets/
 data/manual-flow/
+data/alignment-work-*/
 data/shorts/
 data/production/
 data/*.db-shm

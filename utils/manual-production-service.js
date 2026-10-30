@@ -4,6 +4,7 @@ const path=require('path');
 const {getMediaDuration,runFFmpeg}=require('./ffmpeg');
 const {buildShotPlan,validateAlignment,reconcileShotTiming}=require('./narration-shot-planner');
 const {VISUAL_CHECKS}=require('./visual-proof-plan');
+const {NarrationAlignmentService,makeSegments,textHash}=require('./narration-alignment-service');
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const now=()=>new Date().toISOString();
 const fail=(message,status=409)=>{throw Object.assign(new Error(message),{status});};
@@ -17,7 +18,7 @@ const requiredReferenceIdentity=refs=>refs.filter(ref=>ref.required).map(ref=>({
 // Child image requirements use the existing production and parent-scene authority.
 // The extension bridge, historical attempts and Character Master locks are independent.
 class ManualProductionService {
-  constructor(db,scenes,options={}){this.db=db;this.scenes=scenes;this.dataRoot=options.dataRoot||scenes.dataRoot;this.duration=options.getMediaDuration||getMediaDuration;this.locks=new Map();}
+  constructor(db,scenes,options={}){this.db=db;this.scenes=scenes;this.dataRoot=options.dataRoot||scenes.dataRoot;this.duration=options.getMediaDuration||getMediaDuration;this.aligner=options.alignmentService||new NarrationAlignmentService({dataRoot:this.dataRoot});this.locks=new Map();}
   async locked(id,action){const previous=this.locks.get(id)||Promise.resolve();const next=previous.catch(()=>{}).then(action);this.locks.set(id,next);try{return await next;}finally{if(this.locks.get(id)===next)this.locks.delete(id);}}
   async bundle(id,editable=false){const b=editable?await this.scenes.getEditableBundle(id):await this.db.getProductionBundle(id);if(!b)fail('Production not found',404);return b;}
   state(b){return b.assets?.manualFlow||{version:1,prepared:false,policy:{version:POLICY,creatorApproved:false},storyboard:{approved:false},progress:{}};}
@@ -52,6 +53,19 @@ class ManualProductionService {
     if(prior)refs.push({slot:'previous_approved_shot',label:'Previous approved image · attach when continuity benefits',required:false,url:`/api/content/${encodeURIComponent(b.id)}/manual-flow/shots/${encodeURIComponent(prior.id)}/asset`,sha256:prior.asset.sha256,shotId:prior.id,ready:await this.intact(prior.asset)});
     return refs;
   }
+  alignmentSource(b,shots){
+    const rows=this.state(b).prepared?shots.filter(s=>!s.isPause).map(s=>({id:s.id,text:s.spokenText})):b.scenes.map(s=>({id:s.id,text:s.scriptText}));
+    let text='';const segments=[];
+    for(const row of rows){if(!String(row.text||'').trim())continue;if(text)text+='\n\n';const offset=text.length;text+=row.text;
+      for(const segment of makeSegments(row.text))segments.push({...segment,id:`${row.id}_${segment.id}`,sourceStart:offset+segment.sourceStart,sourceEnd:offset+segment.sourceEnd});}
+    return {text,segments,sourceTextSha256:textHash(text)};
+  }
+  async alignmentStatus(b,shots){
+    const n=this.state(b).narration;if(!n?.path)return null;
+    const source=this.alignmentSource(b,shots),draft=n.alignmentDraft;
+    if(draft){const stale=draft.audioSha256!==n.sha256||draft.sourceTextSha256!==source.sourceTextSha256;return {...draft,words:undefined,stale,blocker:stale?'Narration or spoken script changed; create a new alignment proposal.':draft.blocker};}
+    const capability=await this.aligner.capabilities();return {audioSha256:n.sha256,sourceTextSha256:source.sourceTextSha256,status:'not_started',method:capability.method||'manual_audio_boundary_review_v1',automaticAvailable:capability.available===true||capability.automaticAvailable===true,blocker:capability.blocker||null,revision:0,segments:[]};
+  }
   async status(id,query={}){
     const b=await this.bundle(id),state=this.state(b),all=await this.shots(id),scenes=b.scenes||await this.db.listProductionScenes(id);
     let index=Number.isSafeInteger(Number(query.index))?Number(query.index):0;
@@ -63,14 +77,15 @@ class ManualProductionService {
     const shot=all[index],candidate=shot?.holdNext?all[index+1]:shot?.isPause?all[index-1]:all.slice(0,index).reverse().find(s=>s.approval?.status==='approved'&&s.asset),prior=candidate?.approval?.status==='approved'&&candidate.asset&&await this.intact(candidate.asset)?candidate:null;
     const publicShot=shot?{...shot,asset:shot.asset?{...shot.asset,path:undefined,url:`/api/content/${encodeURIComponent(id)}/manual-flow/shots/${encodeURIComponent(shot.id)}/asset`}:null,assetHistory:undefined,referenceRequirements:await this.references(b,shot,all)}:null;
     const counts={totalImages:all.filter(s=>s.requiresNewImage!==false).length,completed:all.filter(s=>s.asset).length,missing:all.filter(s=>!s.asset&&s.requiresNewImage!==false).length,rejected:all.filter(s=>s.approval?.status==='rejected').length,approved:all.filter(s=>s.approval?.status==='approved').length};
-    return {productionId:id,version:1,prepared:state.prepared===true,productionRoute:'manual_google_flow',flowpilotRequired:false,sceneSummaries:scenes.map(s=>({id:s.id,label:s.label,shotCount:all.filter(x=>x.parentSceneId===s.id).length})),shots:publicShot?[publicShot]:[],currentIndex:index,total:all.length,counts,timing:{status:state.narration?.alignmentVerified?'verified_alignment':state.narration?.path?'alignment_required':'estimated',duration:state.narration?.duration||state.duration||0,method:state.narration?.alignment?.method||'text_weighted_estimate',audioSha256:state.narration?.sha256||null,alignmentVerified:state.narration?.alignmentVerified===true,warnings:state.warnings||[],audioAvailable:!!state.narration?.path},narration:state.narration?{duration:state.narration.duration,sha256:state.narration.sha256,url:`/api/content/${encodeURIComponent(id)}/manual-flow/narration`}:null,policy:state.policy||{version:POLICY,creatorApproved:false},storyboard:{...state.storyboard,planHash:this.planHash(all)},progress:state.progress||{},masters:await this.masterOptions(),previousApprovedShot:prior?{id:prior.id,revision:prior.revision,asset:{url:`/api/content/${encodeURIComponent(id)}/manual-flow/shots/${encodeURIComponent(prior.id)}/asset`,sha256:prior.asset.sha256,width:prior.asset.width,height:prior.asset.height}}:null,output:state.output?{duration:state.output.duration,renderSha256:state.output.renderSha256,planHash:state.output.planHash,narrationSha256:state.output.narrationSha256,technicalQC:state.output.technicalQC,stale:state.output.stale,creatorVisualAudioReview:state.output.creatorVisualAudioReview,url:`/api/content/${encodeURIComponent(id)}/manual-flow/output`}:null};
+    return {productionId:id,version:1,prepared:state.prepared===true,productionRoute:'manual_google_flow',flowpilotRequired:false,alignmentReview:await this.alignmentStatus(b,all),sceneSummaries:scenes.map(s=>({id:s.id,label:s.label,shotCount:all.filter(x=>x.parentSceneId===s.id).length})),shots:publicShot?[publicShot]:[],currentIndex:index,total:all.length,counts,timing:{status:state.narration?.alignmentVerified?'verified_alignment':state.narration?.path?'alignment_required':'estimated',duration:state.narration?.duration||state.duration||0,method:state.narration?.alignment?.method||'text_weighted_estimate',audioSha256:state.narration?.sha256||null,alignmentVerified:state.narration?.alignmentVerified===true,warnings:state.warnings||[],audioAvailable:!!state.narration?.path},narration:state.narration?{duration:state.narration.duration,sha256:state.narration.sha256,url:`/api/content/${encodeURIComponent(id)}/manual-flow/narration`}:null,policy:state.policy||{version:POLICY,creatorApproved:false},storyboard:{...state.storyboard,planHash:this.planHash(all)},progress:state.progress||{},masters:await this.masterOptions(),previousApprovedShot:prior?{id:prior.id,revision:prior.revision,asset:{url:`/api/content/${encodeURIComponent(id)}/manual-flow/shots/${encodeURIComponent(prior.id)}/asset`,sha256:prior.asset.sha256,width:prior.asset.width,height:prior.asset.height}}:null,output:state.output?{duration:state.output.duration,renderSha256:state.output.renderSha256,planHash:state.output.planHash,narrationSha256:state.output.narrationSha256,technicalQC:state.output.technicalQC,stale:state.output.stale,creatorVisualAudioReview:state.output.creatorVisualAudioReview,url:`/api/content/${encodeURIComponent(id)}/manual-flow/output`}:null};
   }
   async prepare(id,input={}){return this.locked(id,async()=>{
     if(input.confirmed!==true)fail('Confirm preparation of this provisional manual storyboard. No media generation is performed.');
     const b=await this.bundle(id,true),state=this.state(b),scenes=b.scenes||await this.db.listProductionScenes(id),existing=await this.shots(id);
     if(existing.length&&state.prepared)return this.status(id);
     const narration=state.narration||{},duration=narration.duration||scenes.reduce((n,s)=>n+Number(s.duration||0),0);
-    const plan=buildShotPlan(scenes,{duration,timingBasis:narration.path?'measured_audio_estimated_alignment':'estimated',alignment:narration.alignment});
+    const pendingAlignment=narration.alignmentDraft&&narration.alignmentDraft.status!=='accepted';
+    const plan=buildShotPlan(scenes,{duration,timingBasis:narration.path?'measured_audio_estimated_alignment':'estimated',alignment:pendingAlignment?undefined:narration.alignment});
     const sourceHash=this.sourceHash(scenes),preparingPlanIdentity=hash(JSON.stringify({sourceHash,audioSha256:narration.sha256,alignment:narration.alignment,shots:plan.shots}));if(existing.length&&(state.preparingSourceHash!==sourceHash||state.preparingPlanIdentity!==preparingPlanIdentity))fail('A partial plan belongs to different narration or alignment. Preserve it and review reconciliation.');
     const next={...state,version:1,prepared:false,preparingSourceHash:sourceHash,preparingPlanIdentity,duration:plan.duration,warnings:[...(plan.warnings||[]),...scenes.flatMap(s=>s.flowMetadata?.narrationWarnings||[])],productionRoute:'manual_google_flow'};
     await this.writeState(id,next);
@@ -177,11 +192,46 @@ class ManualProductionService {
     if(typeof input.method!=='string'||!input.method.trim()||/word.?count|estimate/i.test(input.method))fail('Use creator-reviewed real audio alignment, not word-count estimates.',400);
     const scenes=b.scenes||await this.db.listProductionScenes(id),text=shots.length?shots.filter(s=>!s.isPause).map(s=>s.spokenText).join(' '):scenes.map(s=>s.scriptText).join(' ');
     const alignment={verified:true,method:input.method,segments:input.segments};validateAlignment(text,alignment.segments,state.narration.duration);
-    state.narration.alignment=alignment;state.narration.alignmentVerified=false;state.storyboard={approved:false};state.warnings=['Reviewed timestamps imported. Reconcile existing shots before final timeline approval.'];await this.writeState(id,state,{invalidate:true});return this.status(id);
+    state.narration.alignment=alignment;delete state.narration.alignmentDraft;state.narration.alignmentVerified=false;state.storyboard={approved:false};state.warnings=['Reviewed timestamps imported. Reconcile existing shots before final timeline approval.'];await this.writeState(id,state,{invalidate:true});return this.status(id);
+  });}
+  async automaticAlignment(id,input={},manualOnly=false){return this.locked(id,async()=>{
+    const b=await this.bundle(id,true),state=this.state(b),n=state.narration,shots=await this.shots(id);this.assertSource(b,state);
+    if(input.confirmed!==true||!n?.path||input.audioSha256!==n.sha256||!await this.intact(n))fail('Confirm alignment of the exact imported narration and approved spoken script.');
+    const source=this.alignmentSource(b,shots);if(!source.segments.length)fail('The existing scenes have no approved spoken narration. Preserve them and supply the reviewed script first.');
+    const proposal=manualOnly?{audioSha256:n.sha256,sourceTextSha256:source.sourceTextSha256,method:'manual_audio_boundary_review_v1',automaticAvailable:(await this.aligner.capabilities()).available===true,status:'review_required',segments:source.segments.map(s=>({...s,start:null,end:null,confidence:null,needsReview:true,reviewed:false})),blocker:null}:await this.aligner.align({audio:n,text:source.text,segments:source.segments});
+    const latest=await this.bundle(id,true),current=this.state(latest),currentSource=this.alignmentSource(latest,await this.shots(id));
+    if(current.narration?.sha256!==n.sha256||currentSource.sourceTextSha256!==source.sourceTextSha256||!await this.intact(current.narration))fail('Narration or spoken text changed during alignment; proposal discarded.');
+    current.narration.alignmentDraft={...proposal,revision:(current.narration.alignmentDraft?.revision||0)+1,createdAt:now()};
+    if(proposal.measurement){current.narration.duration=proposal.measurement.decodedDuration;current.narration.durationMeasurement=proposal.measurement;}
+    current.narration.alignmentVerified=false;current.storyboard={approved:false};current.warnings=['Actual audio alignment is a proposal. Listen to flagged phrases, correct uncertain boundaries and accept the reviewed alignment before reconciliation.'];
+    await this.writeState(id,current,{invalidate:true});return this.status(id);
+  });}
+  async reviewAlignment(id,input={}){return this.locked(id,async()=>{
+    const b=await this.bundle(id,true),state=this.state(b),n=state.narration,draft=n?.alignmentDraft,source=this.alignmentSource(b,await this.shots(id));this.assertSource(b,state);
+    if(input.confirmed!==true||!draft||input.expectedRevision!==draft.revision||input.audioSha256!==n.sha256||draft.audioSha256!==n.sha256||input.sourceTextSha256!==source.sourceTextSha256||draft.sourceTextSha256!==source.sourceTextSha256||!await this.intact(n))fail('Alignment review changed or is stale. Reload its exact audio, script and revision.');
+    if(!Array.isArray(input.segments)||input.segments.length!==draft.segments.length)fail('Preserve every exact spoken phrase in the alignment review.',400);
+    const segments=input.segments.map((value,index)=>{
+      const original=draft.segments[index];if(value.id!==original.id||value.text!==original.text)fail('Alignment phrases must retain their exact identity and spoken text.',400);
+      const start=value.start,end=value.end,finite=v=>typeof v==='number'&&Number.isFinite(v);
+      if(start!==null&&!finite(start)||end!==null&&!finite(end)||finite(start)&&(start<0||start>n.duration)||finite(end)&&(end<=0||end>n.duration+0.001)||finite(start)&&finite(end)&&end<=start)fail(`Phrase ${index+1}: choose actual playback boundaries inside the narration.`,400);
+      const changed=start!==original.start||end!==original.end,needsReview=original.needsReview||changed;
+      return {...original,start,end,needsReview,reviewed:value.reviewed===true&&finite(start)&&finite(end),timingSource:changed?'creator_audio_playback_review':original.timingSource||draft.method};
+    });
+    if(input.accept===true){
+      if(segments.some(s=>s.start===null||s.end===null||s.needsReview&&!s.reviewed))fail('Listen to every flagged or corrected phrase and confirm its actual boundaries before accepting alignment.');
+      validateAlignment(source.text,segments,n.duration);
+      n.alignmentHistory=[...(n.alignmentHistory||[]),...(n.alignment?[n.alignment]:[])];
+      n.alignment={verified:true,method:draft.method==='manual_audio_boundary_review_v1'?draft.method:`${draft.method}+creator_review`,audioSha256:n.sha256,sourceTextSha256:source.sourceTextSha256,segments:segments.map(s=>({text:s.text,start:s.start,end:s.end})),reviewedAt:now()};
+      n.alignmentVerified=false;state.storyboard={approved:false};state.warnings=['Reviewed audio alignment accepted. Reconcile existing shots to retain their image associations and review the final timeline.'];
+    }
+    n.alignmentDraft={...draft,segments,revision:draft.revision+1,status:input.accept===true?'accepted':'review_required',savedAt:now()};
+    n.alignmentVerified=false;state.storyboard={approved:false};
+    await this.writeState(id,state,{invalidate:true});return this.status(id);
   });}
   async reconcile(id,input={}){return this.locked(id,async()=>{
     if(input.confirmed!==true)fail('Confirm timing reconciliation; existing image IDs and artwork will be preserved.');
     const b=await this.bundle(id,true),state=this.state(b),shots=await this.shots(id);if(!shots.length)fail('Prepare a storyboard first.');
+    if(state.narration?.alignmentDraft&&state.narration.alignmentDraft.status!=='accepted')fail('Finish and accept the current narration playback review before reconciling. Existing artwork is preserved.');
     this.assertSource(b,state);if(!state.narration||!await this.intact(state.narration))fail('Import the actual approved narration before timing reconciliation.');
     const plan=reconcileShotTiming(shots,{duration:state.narration.duration,alignment:state.narration.alignment});
     state.storyboard={approved:false};state.narration.alignmentVerified=false;await this.writeState(id,state,{invalidate:true});
@@ -190,6 +240,7 @@ class ManualProductionService {
   });}
   async render(id,input={}){return this.locked(id,async()=>{
     if(input.confirmed!==true)fail('Confirm local rendering of this exact reviewed timeline.');const b=await this.bundle(id,true),state=this.state(b),shots=await this.shots(id),planHash=this.planHash(shots);
+    if(state.narration?.alignmentDraft&&state.narration.alignmentDraft.status!=='accepted')fail('Finish and accept the current narration playback review before rendering.');
     this.assertSource(b,state);if(!state.storyboard?.approved||state.storyboard.planHash!==planHash)fail('Approve the current storyboard before rendering.');
     for(const shot of shots){if(shot.approval?.status!=='approved')fail(`Shot ${shot.position+1}: approved artwork is required.`);const refs=await this.references(b,shot,shots);if(refs.some(ref=>ref.required&&!ref.ready)||JSON.stringify(requiredReferenceIdentity(refs))!==JSON.stringify(shot.approval.references||[]))fail(`Shot ${shot.position+1}: identity references changed or are missing.`);if(shot.approval.identityPolicyHash!==hash(JSON.stringify(state.policy||{})))fail('The reviewed identity policy changed; re-review shot artwork.');}
     const identity=inputIdentity(state,shots,b.scenes),inputHash=hash(JSON.stringify(identity));

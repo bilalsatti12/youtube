@@ -24,6 +24,8 @@ async function narrationShotPlannerTests() {
     assert.equal(provisional.timingBasis,'estimated_text');assert.equal(provisional.duration,54);
     assert.ok(provisional.warnings.some(message=>/No actual narration audio/.test(message)));
     assert.ok(!provisional.warnings.some(message=>/duration is measured/.test(message)));
+    const physical=buildShotPlan([{...scene,scriptText:'The point shifts at the joint, and he catches it. He glances at the notch, then raises one eyebrow.'}],{duration:8,timingBasis:'estimated'});
+    assert.equal(physical.shots.length,4);assert.match(physical.shots[1].spokenText,/catches/);assert.equal(physical.shots[3].shotType,'reaction');
     mark('One logical scene expands into distinct meaningful image moments, exact spoken ranges and clearly estimated audio-based cuts without mutating its source.');
   }
   {

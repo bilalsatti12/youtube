@@ -45,7 +45,7 @@ function visualUnits(text) {
   const boundaries=new Set([0,text.length]);
   // Sentence endings, paragraph changes and clause changes remain reviewable editorial boundaries.
   for(const match of text.matchAll(/[.!?;]+(?:["'’”)]*)(?=\s|$)|\n+/gu))boundaries.add(match.index+match[0].length);
-  const action=/\b(?:then|next|afterwards|finally|meanwhile|but|and\s+then|before|after|while|and)\s+(?:(?:Aru|he|she|they|the\s+(?:maker|character|tool|stone|joint|handle|bark))\s+)?(?:looks?|turns?|lifts?|reaches?|touches?|pulls?|pushes?|holds?|places?|moves?|inspects?|notices?|sees?|checks?|drops?|slips?|breaks?|reacts?|smiles?|frowns?|tests?|presses?|reveals?|opens?|closes?|falls?|changes?|tightens?|releases?|points?|examines?|compares?|realizes?|steps?|walks?|runs?)\b/giu;
+  const action=/\b(?:then|next|afterwards|finally|meanwhile|but|and\s+then|before|after|while|and)\s+(?:(?:Aru|he|she|they|the\s+(?:maker|character|tool|stone|joint|handle|bark))\s+)?(?:looks?|turns?|lifts?|reaches?|touches?|pulls?|pushes?|holds?|places?|moves?|inspects?|notices?|sees?|checks?|drops?|slips?|breaks?|reacts?|smiles?|frowns?|tests?|presses?|reveals?|opens?|closes?|falls?|changes?|tightens?|releases?|points?|examines?|compares?|realizes?|steps?|walks?|runs?|catches|catch|glances?|raises?|lowers?|shifts?|separates?|connects?|binds?|adds?|applies|apply)\b/giu;
   for(const match of text.matchAll(action))if(match.index>0)boundaries.add(match.index);
   const ordered=[...boundaries].sort((a,b)=>a-b),units=[];
   for(let index=0;index<ordered.length-1;index++) {
@@ -57,7 +57,7 @@ function visualUnits(text) {
 function shotDirection(scene,text,index) {
   const flow=scene.flowMetadata||{},lower=text.toLowerCase();
   let cameraFraming=flow.cameraFraming||'Medium view showing the specific action and its physical context',shotType='action';
-  if(/\b(feels?|realizes?|reacts?|worried|uncertain|frustrat\w*|relie\w*|surpris\w*|brows?|eyes?|smiles?|frowns?)\b/u.test(lower)){cameraFraming='Expressive face and hands close-up; preserve the approved face and readable emotional reaction';shotType='reaction';}
+  if(/\b(feels?|realizes?|reacts?|worried|uncertain|frustrat\w*|relie\w*|surpris\w*|brows?|eyebrows?|expression|eyes?|smiles?|frowns?)\b/u.test(lower)){cameraFraming='Expressive face and hands close-up; preserve the approved face and readable emotional reaction';shotType='reaction';}
   else if(/\b(joint|notch|residue|grain|edge|tip|connection|adhesive|detail)\b/u.test(lower)){cameraFraming='Detail close-up of the named object interaction, with unchanged geometry and clear contact';shotType='detail';}
   else if(/\b(forest|woodland|work area|workshop|arrives?|landscape|surroundings|room|village|camp)\b/u.test(lower)&&index===0){cameraFraming='Wide establishing view of the relevant environment and character position';shotType='establishing';}
   else if(/\b(consequence|slips?|drops?|falls?|breaks?|before|after|result|reveals?)\b/u.test(lower)){cameraFraming='Medium causal-action view showing the changed physical state and its consequence';shotType='consequence';}

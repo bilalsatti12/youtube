@@ -30,12 +30,14 @@ function harness(source,initial=fixture(),options={}){
   const workspace={dataset:{manualProduction:initial.productionId},querySelector:selector=>nodes[selector]||null};
   nodes['[data-manual-workspace-body]']=body;
   for(const key of ['prompt','notes','feedback','action','cameraFraming'])nodes[`[data-manual-field="${key}"]`]=control('data-manual-field',workspace,{value:initial.shots[0]?.[key]||''});
-  for(const key of ['rights','visual-confirm','audio-rights','alignment-confirm','storyboard-confirm','plan-confirm','identity-confirm','output-confirm'])nodes[`[data-manual-${key}]`]=control(`data-manual-${key}`,workspace);
+  for(const key of ['rights','visual-confirm','audio-rights','alignment-confirm','storyboard-confirm','plan-confirm','identity-confirm','output-confirm','all-checks','alignment-accept','segment-reviewed'])nodes[`[data-manual-${key}]`]=control(`data-manual-${key}`,workspace);
   for(const key of CHECKS)nodes[`[data-manual-shot-check="${key}"]`]=control('data-manual-shot-check',workspace);
   for(const key of ['visual','audio','coverage'])nodes[`[data-manual-output-check="${key}"]`]=control('data-manual-output-check',workspace);
   nodes['[data-manual-alignment]']=control('data-manual-alignment',workspace);
   nodes['[data-manual-jump]']=control('data-manual-jump',workspace,{value:'1'});
   nodes['[data-manual-identity-preview]']={innerHTML:''};
+  nodes['[data-manual-alignment-editor]']={innerHTML:''};nodes['[data-manual-audio-position]']={textContent:''};
+  nodes['[data-manual-alignment-audio]']=control('data-manual-alignment-audio',workspace,{currentTime:0,played:0,paused:0,async play(){this.played++;},pause(){this.paused++;}});
   const sandbox={console,URLSearchParams,escapeHTML,confirm:()=>true,
     document:{addEventListener:(type,handler)=>{(listeners[type]??=[]).push(handler);},querySelector:()=>workspace},
     navigator:{clipboard:{writeText:async text=>clipboard.push(text)}},showToast:(message,kind)=>toasts.push({message,kind}),
@@ -43,6 +45,7 @@ function harness(source,initial=fixture(),options={}){
       const entry={route,method:request.method||'GET',headers:request.headers,body:typeof request.body==='string'?JSON.parse(request.body):request.body};requests.push(entry);
       if(options.api)return options.api(entry,current);
       if(entry.method==='PATCH'){current.shots[0]={...current.shots[0],...entry.body,revision:current.shots[0].revision+1};current.storyboard.planHash='updated_plan_hash';}
+      if(entry.method==='POST'&&entry.route.endsWith('/alignment/review'))current.alignmentReview={...current.alignmentReview,revision:current.alignmentReview.revision+1,segments:entry.body.segments};
       if(entry.method==='GET'){
         const query=new URL(route,'http://offline.invalid').searchParams;
         if(query.has('index')){current.currentIndex=Number(query.get('index'));current.shots[0]={...current.shots[0],id:`shot_index_${current.currentIndex}`};}
@@ -56,6 +59,7 @@ function harness(source,initial=fixture(),options={}){
   return {sandbox,workspace,nodes,state,requests,toasts,clipboard,body,
     async click(action){const button=control('data-manual-action',workspace,{dataset:{manualAction:action}});for(const listener of listeners.click||[])await listener({target:button,preventDefault:()=>{}});return button;},
     async change(node){for(const listener of listeners.change||[])await listener({target:node});},
+    async emit(type,node){for(const listener of listeners[type]||[])await listener({target:node});},
     control:(attribute,values)=>control(attribute,workspace,values),
     render:detail=>sandbox.renderManualShotBody(detail||initial,options.canReview!==false)};
 }
@@ -109,6 +113,57 @@ async function manualShotsUITests(){
     h.nodes['[data-manual-visual-confirm]'].checked=true;h.nodes['[data-manual-rights]'].checked=true;await h.click('approve');
     const review=h.requests[0];assert.match(review.route,/shots\/shot_original\/review$/);assert.equal(review.body.expectedRevision,7);assert.equal(review.body.confirmed,true);assert.equal(review.body.rightsConfirmed,true);assert.equal(Object.keys(review.body.checks).length,14);assert.ok(Object.values(review.body.checks).every(Boolean));
     mark('Artwork acceptance remains a distinct explicit creator action bound to the current revision, all 14 personal visual checks and rights.');
+  }
+  {
+    const detail=fixture();detail.shots[0].asset={url:'/api/content/offline_production/manual-flow/shots/shot_original/asset',sha256:'exact_original'};
+    const h=harness(source,detail),html=h.render();assert.equal((html.match(/data-manual-shot-check=/g)||[]).length,14);assert.equal((html.match(/<legend>/g)||[]).length,4);assert.match(html,/all 14 standards/);
+    assert.ok(CHECKS.every(key=>!h.nodes[`[data-manual-shot-check="${key}"]`].checked));
+    h.nodes['[data-manual-all-checks]'].checked=true;await h.change(h.nodes['[data-manual-all-checks]']);assert.ok(CHECKS.every(key=>h.nodes[`[data-manual-shot-check="${key}"]`].checked));assert.equal(h.requests.length,0);assert.equal(h.nodes['[data-manual-visual-confirm]'].checked,false);
+    h.nodes['[data-manual-visual-confirm]'].checked=true;h.nodes['[data-manual-shot-check="prop_geometry"]'].checked=false;await h.change(h.nodes['[data-manual-shot-check="prop_geometry"]']);assert.equal(h.nodes['[data-manual-all-checks]'].checked,false);assert.equal(h.nodes['[data-manual-visual-confirm]'].checked,false);
+    await h.click('approve-next');assert.equal(h.requests.length,0);
+    h.nodes['[data-manual-all-checks]'].checked=true;await h.change(h.nodes['[data-manual-all-checks]']);h.nodes['[data-manual-visual-confirm]'].checked=true;h.nodes['[data-manual-rights]'].checked=true;await h.click('approve-next');
+    assert.deepEqual(h.requests.map(request=>request.method),['POST','GET','POST']);assert.match(h.requests[0].route,/\/review$/);assert.equal(h.requests[0].body.action,'approve');assert.equal(h.requests[0].body.expectedRevision,7);assert.equal(Object.keys(h.requests[0].body.checks).length,14);assert.ok(Object.values(h.requests[0].body.checks).every(Boolean));assert.match(h.requests[1].route,/index=1$/);assert.ok(!h.requests.some(request=>/generation|render/.test(request.route)));
+    mark('Grouped 14-standard review starts unchecked; a deliberate all-inspected gesture records every criterion without approval, failures clear consent, and explicit Accept+next reviews only the exact current image before navigation.');
+  }
+  {
+    const detail=fixture();detail.narration={url:'/api/content/offline_production/manual-flow/narration',duration:4};detail.alignmentReview={audioSha256:'audio_original_hash',sourceTextSha256:'approved_spoken_hash',method:'windows_sapi_phrase_recognition',status:'needs_review',automaticAvailable:true,revision:3,segments:[{id:'phrase_a',text:'The first original phrase.',start:0.1,end:1.4,confidence:0.93,needsReview:false,reviewed:false},{id:'phrase_b',text:'The next action and reaction.',start:1.6,end:2.9,confidence:0.43,needsReview:true,reviewed:false},{id:'phrase_c',text:'The final spoken payoff.',start:null,end:null,confidence:null,needsReview:true,reviewed:false}]};
+    const h=harness(source,detail),html=h.render();assert.match(html,/Align actual audio locally/);assert.match(html,/Prepare playback review/);assert.match(html,/fallback/);assert.match(html,/Audio-derived candidate/);assert.ok(!html.includes('data-manual-boundary="start" value="0"'));
+    await h.sandbox.loadManualShotWorkspace('offline_production');assert.equal(h.state.alignmentEditor.index,1);assert.match(h.nodes['[data-manual-alignment-editor]'].innerHTML||h.body.innerHTML,/Relative recognizer confidence: 0\.430 \/ 1/);
+    h.requests.length=0;await h.click('alignment-play');const audio=h.nodes['[data-manual-alignment-audio]'];assert.equal(audio.currentTime,1.6);assert.equal(audio.played,1);assert.equal(h.state.alignmentPlayUntil,2.9);
+    audio.currentTime=2.95;await h.emit('timeupdate',audio);assert.equal(audio.paused,1);assert.equal(h.state.alignmentPlayUntil,null);assert.equal(h.nodes['[data-manual-audio-position]'].textContent,'2.950s');assert.equal(h.requests.length,0);
+    audio.currentTime=1.7236;await h.click('alignment-start');assert.equal(h.state.alignmentEditor.segments[1].start,1.7236);assert.equal(h.state.alignmentEditor.segments[1].reviewed,false);assert.equal(h.state.alignmentDirty,true);
+    h.nodes['[data-manual-segment-reviewed]'].checked=true;await h.change(h.nodes['[data-manual-segment-reviewed]']);assert.equal(h.state.alignmentEditor.segments[1].reviewed,true);
+    await h.click('alignment-save');const saved=h.requests[0];assert.equal(saved.route,'/api/content/offline_production/manual-flow/alignment/review');assert.equal(saved.body.accept,false);assert.equal(saved.body.audioSha256,'audio_original_hash');assert.equal(saved.body.sourceTextSha256,'approved_spoken_hash');assert.equal(saved.body.expectedRevision,3);assert.equal(saved.body.segments[2].start,null);assert.equal(saved.body.segments[2].end,null);assert.equal(saved.body.segments[1].reviewed,true);
+    assert.equal(h.state.alignmentDirty,false);assert.equal(h.state.alignmentEditor.expectedRevision,4);assert.equal(h.state.alignmentEditor.index,2);
+    mark('One phrase at a time exposes confidence/flags, plays the actual audio range, captures exact scrub positions, and saves partial null-boundary progress with exact audio/text/revision identity instead of hand-written JSON or invented timings.');
+  }
+  {
+    const detail=fixture();detail.narration={url:'/api/content/offline_production/manual-flow/narration',duration:4};detail.alignmentReview={audioSha256:'audio_original_hash',sourceTextSha256:'approved_spoken_hash',method:'windows_sapi_phrase_recognition',status:'needs_review',automaticAvailable:true,revision:8,segments:[{id:'phrase_a',text:'Original actual spoken action.',start:0,end:2,confidence:0.96,needsReview:false,reviewed:false},{id:'phrase_b',text:'Its original consequence.',start:2,end:4,confidence:0.25,needsReview:true,reviewed:false}]};
+    const h=harness(source,detail);await h.click('alignment-accept');assert.equal(h.requests.length,0);assert.match(h.toasts.at(-1).message,/confirm the exact audio alignment/);
+    h.nodes['[data-manual-alignment-accept]'].checked=true;await h.click('alignment-accept');assert.equal(h.requests.length,0);assert.match(h.toasts.at(-1).message,/unreviewed flagged boundaries/);
+    h.nodes['[data-manual-segment-reviewed]'].checked=true;await h.change(h.nodes['[data-manual-segment-reviewed]']);assert.equal(h.nodes['[data-manual-alignment-accept]'].checked,false);h.nodes['[data-manual-alignment-accept]'].checked=true;
+    await h.click('alignment-accept');assert.equal(h.requests[0].body.accept,true);assert.equal(h.requests[0].body.expectedRevision,8);assert.equal(h.requests[0].body.segments[1].reviewed,true);assert.equal(h.requests[0].body.segments[0].reviewed,false);assert.ok(!h.requests.some(request=>/\/reconcile$|\/render$/.test(request.route)));
+    const blocked=fixture();blocked.narration={url:'/api/content/offline_production/manual-flow/narration',duration:4};blocked.alignmentReview={automaticAvailable:false,status:'unavailable',blocker:'No local English recognizer is installed.',segments:[]};assert.match(h.render(blocked),/No local English recognizer is installed/);assert.match(h.render(blocked),/data-manual-action="alignment-automatic" disabled/);assert.match(h.render(blocked),/data-manual-action="alignment-draft" >/);
+    mark('Accepting audio alignment requires deliberate final listening consent and explicit review of low-confidence/changed boundaries; it does not reconcile/render automatically, while unavailable automatic alignment leaves a visible blocker and playback fallback.');
+  }
+  {
+    const detail=fixture();detail.narration={url:'/api/content/offline_production/manual-flow/narration',duration:4};detail.alignmentReview={audioSha256:'audio_original_hash',sourceTextSha256:'approved_spoken_hash',revision:2,segments:[]};
+    for(const action of ['alignment-automatic','alignment-draft']){
+      const h=harness(source,detail);await h.click(action);assert.equal(h.requests[0].method,'POST');assert.equal(h.requests[0].route,`/api/content/offline_production/manual-flow/alignment/${action==='alignment-automatic'?'automatic':'draft'}`);assert.deepEqual(h.requests[0].body,{confirmed:true,audioSha256:'audio_original_hash'});assert.equal(h.requests[1].method,'GET');assert.ok(!h.requests.some(request=>/flowpilot|generation|render|reconcile/.test(request.route)));
+      h.requests.length=0;h.state.alignmentDirty=true;await h.click(action);assert.equal(h.requests.length,0);assert.equal(h.state.alignmentDirty,true);assert.match(h.toasts.at(-1).message,/Save alignment review progress/);
+    }
+    const readonly=harness(source,detail,{canReview:false});await readonly.click('alignment-draft');assert.equal(readonly.requests.length,0);assert.match(readonly.toasts.at(-1).message,/read-only/);
+    mark('Local automatic/draft alignment starts only on its explicit control with the current audio hash; unsaved review progress and read-only productions refuse mutation, with no FlowPilot, generation or render request.');
+  }
+  {
+    const detail=fixture();detail.narration={url:'/api/content/offline_production/manual-flow/narration',duration:4.123625};detail.alignmentReview={audioSha256:'audio_original_hash',sourceTextSha256:'approved_spoken_hash',revision:4,segments:[{id:'phrase',text:'Exact recorded phrase.',start:0.2,end:4.123625,confidence:0.36,reason:'Low relative score: inspect <this boundary>.',needsReview:true,reviewed:false}]};
+    const h=harness(source,detail),audio=h.nodes['[data-manual-alignment-audio]'];assert.match(h.render(),/Low relative score: inspect &lt;this boundary&gt;/);
+    audio.currentTime=4.123625;await h.click('alignment-end');assert.equal(h.state.alignmentEditor.segments[0].end,4.123625);
+    audio.currentTime=4.124;await h.click('alignment-end');assert.equal(h.state.alignmentEditor.segments[0].end,4.123625);
+    audio.currentTime=4.2;await h.click('alignment-end');assert.equal(h.state.alignmentEditor.segments[0].end,4.123625);assert.match(h.toasts.at(-1).message,/within the actual narration/);
+    const stale=harness(source,{...detail,alignmentReview:{...detail.alignmentReview,stale:true,blocker:'Audio or spoken text changed.'}}),html=stale.render();assert.match(html,/data-manual-action="alignment-save" disabled/);assert.match(html,/data-manual-action="alignment-accept" disabled/);assert.match(html,/belongs to previous audio/);
+    await stale.click('alignment-end');assert.equal(stale.requests.length,0);assert.equal(stale.state.alignmentEditor,undefined);assert.match(stale.toasts.at(-1).message,/Prepare a fresh/);
+    mark('Playback capture retains six-decimal PCM precision, clamps only sub-millisecond EOF metadata drift, rejects larger offsets and refuses stale-draft edits/acceptance while showing the exact review reason.');
   }
   {
     const h=harness(source);h.nodes['[data-manual-alignment-confirm]'].checked=true;h.nodes['[data-manual-alignment]'].value=JSON.stringify({method:'creator_audio_review',audioSha256:'wrong_file_hash',segments:[{text:'Exact spoken source.',start:0,end:2}]});await h.click('alignment');

@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const { createReadStream } = require('node:fs');
 const path = require('node:path');
 const sharp = require('sharp');
-const { getMediaDuration, runFFmpeg } = require('./ffmpeg');
+const { getMediaDuration, getDecodedAudioDuration, runFFmpeg } = require('./ffmpeg');
 const { VISUAL_CHECKS } = require('./visual-proof-plan');
 
 const FPS = 30;
@@ -90,6 +90,7 @@ class ManualShotRenderer {
     this.videoGenerator = videoGenerator;
     this.dataRoot = options.dataRoot || path.join(__dirname, '..', 'data');
     this.getMediaDuration = options.getMediaDuration || getMediaDuration;
+    this.getDecodedAudioDuration = options.getDecodedAudioDuration || getDecodedAudioDuration;
     this.runFFmpeg = options.runFFmpeg || runFFmpeg;
     // A per-process input bound prevents command-line/filter-graph exhaustion, without limiting the project.
     this.chunkSize = Number.isSafeInteger(options.chunkSize) && options.chunkSize > 0 ? Math.min(options.chunkSize, 32) : 12;
@@ -103,7 +104,12 @@ class ManualShotRenderer {
     else {
       try {
         if (await fileHash(narration.path) !== narration.sha256) blockers.push('Narration bytes changed after their timing review');
-        const measured = await this.getMediaDuration(narration.path);
+        const pcmClock = narration.durationMeasurement?.method === 'decoded_pcm_sample_count';
+        const decoded = pcmClock ? await this.getDecodedAudioDuration(narration.path) : null;
+        const measured = decoded ? decoded.decodedDuration : await this.getMediaDuration(narration.path);
+        if (pcmClock && (narration.durationMeasurement.sampleRate !== decoded.sampleRate ||
+          narration.durationMeasurement.sampleCount !== undefined && narration.durationMeasurement.sampleCount !== decoded.sampleCount ||
+          Math.abs(narration.durationMeasurement.decodedDuration - narration.duration) > 1 / decoded.sampleRate)) blockers.push('Stored decoded narration sample clock changed after alignment');
         if (!finite(measured) || measured <= 0 || Math.abs(measured - narration.duration) > 0.03) blockers.push('Stored narration duration differs from the actual measured audio');
         await this.runFFmpeg(['-v', 'error', '-xerror', '-i', narration.path, '-map', '0:a:0', '-vn', '-f', 'null', '-']);
       } catch (_error) { blockers.push('Narration file is missing or cannot be decoded as real audio'); }
