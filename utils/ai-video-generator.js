@@ -487,21 +487,24 @@ class AIVideoGenerator {
   async renderMediaTimeline(segments, outputPath) {
     const args = ['-y'];
     for (const segment of segments) {
-      const duration = Number(segment.duration).toFixed(2);
+      const exactFrames = Number.isSafeInteger(segment.frameCount) && segment.frameCount > 0;
+      const duration = exactFrames ? (segment.frameCount / 30 + 1 / 30).toFixed(6) : Number(segment.duration).toFixed(2);
       if (segment.type === 'image') args.push('-loop', '1', '-t', duration, '-framerate', '30', '-i', segment.path);
       // Loop short clips to fill their slot, but bound the input: an unbounded
       // -stream_loop keeps FFmpeg decoding long after trim has what it needs.
       else args.push('-stream_loop', '-1', '-t', duration, '-i', segment.path);
     }
     const filters = segments.map((segment, index) => {
-      const frames = Math.max(2, Math.round(Number(segment.duration) * 30));
+      const exactFrames = Number.isSafeInteger(segment.frameCount) && segment.frameCount > 0;
+      const frames = exactFrames ? segment.frameCount : Math.max(2, Math.round(Number(segment.duration) * 30));
       const motion = segment.type === 'image' && ['slow_push_in','slow_pull_out'].includes(segment.motion);
       // Bound camera movement to 3%; no text, scrim or invented intermediate art.
-      const zoom = segment.motion === 'slow_pull_out' ? `1.03-0.03*on/${frames-1}` : `1+0.03*on/${frames-1}`;
+      const zoom = segment.motion === 'slow_pull_out' ? `1.03-0.03*on/${Math.max(1, frames-1)}` : `1+0.03*on/${Math.max(1, frames-1)}`;
       const imageFilter = motion
         ? `scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160,zoompan=z='${zoom}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1920x1080:fps=30`
         : 'scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black,fps=30';
-      return `[${index}:v]${imageFilter},format=yuv420p,trim=duration=${Number(segment.duration).toFixed(2)},setpts=PTS-STARTPTS[v${index}]`;
+      const trim = exactFrames ? `trim=end_frame=${frames}` : `trim=duration=${Number(segment.duration).toFixed(2)}`;
+      return `[${index}:v]${imageFilter},format=yuv420p,${trim},setpts=PTS-STARTPTS[v${index}]`;
     });
     filters.push(`${segments.map((_, index) => `[v${index}]`).join('')}concat=n=${segments.length}:v=1:a=0[vout]`);
     args.push('-filter_complex', filters.join(';'), '-map', '[vout]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', outputPath);
@@ -933,13 +936,13 @@ ${slides}
 
   formatSectionContent(section) {
     if (section.items && Array.isArray(section.items)) {
-      return section.items.slice(0, 3).map(item => 
+      return section.items.map(item =>
         `<p>${item.number}. ${item.title}</p>`
       ).join('');
     }
     
     if (section.steps && Array.isArray(section.steps)) {
-      return section.steps.slice(0, 3).map(step => 
+      return section.steps.map(step =>
         `<p>${step.title}</p>`
       ).join('');
     }
@@ -948,13 +951,12 @@ ${slides}
     if (Array.isArray(section.content)) {
       return section.content
         .filter(line => typeof line === 'string' && line.trim())
-        .slice(0, 3)
-        .map(line => `<p>${line.slice(0, 120)}${line.length > 120 ? '...' : ''}</p>`)
+        .map(line => `<p>${line}</p>`)
         .join('');
     }
 
     if (typeof section.content === 'string') {
-      return `<p>${section.content.slice(0, 200)}${section.content.length > 200 ? '...' : ''}</p>`;
+      return `<p>${section.content}</p>`;
     }
 
     return '';
@@ -962,36 +964,18 @@ ${slides}
 
   calculateScriptDuration(script) {
     // Estimate duration based on word count (average 150 words per minute)
-    let totalWords = 0;
-    
-    if (script.hook) totalWords += script.hook.text.split(' ').length;
-    if (script.introduction) {
-      totalWords += (script.introduction.greeting || '').split(' ').length;
-      totalWords += (script.introduction.topicIntro || '').split(' ').length;
+    const spoken=[],add=value=>{if(typeof value==='string'&&value.trim())spoken.push(value);};
+    add(typeof script.hook==='string'?script.hook:script.hook?.text);
+    for(const key of ['greeting','topicIntro','valueProposition','overview','credibility'])add(script.introduction?.[key]);
+    for(const section of Array.isArray(script.mainContent)?script.mainContent:script.mainContent?.sections||[]) {
+      if(Array.isArray(section.content))section.content.forEach(add);else add(section.content);
+      for(const item of [...(section.items||[]),...(section.steps||[])]){add(item.title);add(item.description);}
     }
-    
-    if (script.mainContent && script.mainContent.sections) {
-      script.mainContent.sections.forEach(section => {
-        if (typeof section.content === 'string') {
-          totalWords += section.content.split(' ').length;
-        }
-        if (section.items) {
-          section.items.forEach(item => {
-            totalWords += (item.title + ' ' + item.description).split(' ').length;
-          });
-        }
-        if (section.steps) {
-          section.steps.forEach(step => {
-            totalWords += (step.title + ' ' + step.description).split(' ').length;
-          });
-        }
-      });
-    }
-    
-    if (script.conclusion) {
-      totalWords += script.conclusion.finalThought.split(' ').length;
-    }
-    
+    for(const recap of script.conclusion?.recap||[])add(recap);
+    add(script.conclusion?.finalThought);
+    for(const key of ['subscribe','like','comment','nextVideo'])add(script.callToAction?.[key]);
+    if(!spoken.length)add(script.fullScript);
+    const totalWords=spoken.join(' ').split(/\s+/).filter(Boolean).length;
     // Convert to duration (150 words per minute)
     return Math.max(30, Math.ceil((totalWords / 150) * 60));
   }

@@ -33,6 +33,11 @@ class SystemTest {
       { name: 'Production Readiness Gate', test: () => this.testProductionReadinessGate() },
       { name: 'Durable Multi-Provider Video Generation', test: () => this.testVideoProviderLayer() },
       { name: 'Scene Repair Studio', test: () => this.testSceneRepairStudio() },
+      { name: 'Narration Driven Shot Planner', test: () => require('./scripts/tests/narration-shot-planner').narrationShotPlannerTests() },
+      { name: 'Manual Production Default', test: () => require('./scripts/tests/manual-production-default').manualProductionDefaultTests() },
+      { name: 'Manual Production Persistence and API', test: () => require('./scripts/tests/manual-production-service').manualProductionServiceTests() },
+      { name: 'Manual Shot Workspace', test: () => require('./scripts/tests/manual-shots-ui').manualShotsUITests() },
+      { name: 'Manual Shot Renderer', test: () => require('./scripts/tests/manual-shot-renderer').manualShotRendererTests() },
       { name: 'Original Visual Proof Workflow', test: () => require('./scripts/tests/visual-production').visualProductionTests() },
       { name: 'Character Master Creator Review', test: () => require('./scripts/tests/character-master-review').characterMasterReviewTests() },
       { name: 'Character Front Revision Plan', test: () => require('./scripts/tests/character-front-plan').characterFrontPlanTests() },
@@ -380,7 +385,12 @@ class SystemTest {
   async testAutonomousChannelOperator() {
     const { ContentStrategyAgent } = require('./agents/content-strategy-agent');
     const { AutonomousChannelOperator } = require('./utils/autonomous-channel-operator');
+    const fs=require('fs').promises;
+    const os=require('os');
+    const testDirectory=await fs.mkdtemp(path.join(os.tmpdir(),'yaa-operator-isolated-'));
+    if(!path.resolve(testDirectory).startsWith(path.resolve(os.tmpdir())+path.sep))throw new Error('Invalid isolated test cleanup path');
     const db = new Database();
+    db.dbPath=path.join(testDirectory,'operator.sqlite');
     await db.initialize();
     const previousStrategy = await db.getChannelStrategy();
     let run;
@@ -501,6 +511,7 @@ class SystemTest {
       }
       if (recoverableJob) await db.executeQuery('DELETE FROM generation_jobs WHERE id = ?', [recoverableJob.id]);
       await db.close();
+      await fs.rm(testDirectory,{recursive:true,force:true});
     }
 
     this.logger.info('Autonomous channel operator test completed successfully');

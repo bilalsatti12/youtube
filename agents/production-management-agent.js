@@ -46,12 +46,32 @@ class ProductionManagementAgent {
     }
   }
 
+  async resolveProductionRoute(contentData = {}) {
+    const script = contentData.script || {};
+    const strategy = contentData.strategy || script.metadata?.strategy || {};
+    // An existing explicit route wins over the channel default, including legacy false flags.
+    for (const source of [contentData, script, strategy]) {
+      if (typeof source.manualFlowStage === 'boolean') return source.manualFlowStage;
+      if (typeof source.productionRoute === 'string' && source.productionRoute.trim()) {
+        return ['manual_google_flow', 'manual-google-flow'].includes(source.productionRoute);
+      }
+    }
+    let format = contentData.visualPolicy?.format || script.visualPolicy?.format || strategy.visualPolicy?.format ||
+      strategy.creativeContext?.editorialMetadata?.visualPolicy?.format || strategy.editorialMetadata?.visualPolicy?.format;
+    if (!format) {
+      const profile = await this.db.getChannelProfile?.();
+      format = profile?.editorialMetadata?.visualPolicy?.format;
+    }
+    return format === 'original_stickman_animation';
+  }
+
   async processContent(contentData) {
     try {
       this.logger.info('Processing content for production...');
       await this.setupDirectories();
       
       const { strategy, script, thumbnail, seo, jobId = null } = contentData;
+      const manualFlowStage = await this.resolveProductionRoute(contentData);
       
       // Create production entry
       const productionId = contentData.id || this.generateProductionId();
@@ -64,8 +84,8 @@ class ProductionManagementAgent {
         seo,
         status: 'processing',
         assets: {
-          script: await this.processScript(script),
-          thumbnail: await this.processThumbnail(thumbnail, script),
+          script: await this.processScript(script, { manualFlowStage }),
+          thumbnail: await this.processThumbnail(thumbnail, script, { manualFlowStage }),
           audio: null, // Will be generated later
           video: null, // Will be generated later
           captions: null // Will be generated later
@@ -85,8 +105,14 @@ class ProductionManagementAgent {
         createdAt: new Date().toISOString()
       };
       productionData.jobId = jobId;
-      productionData.manualFlowStage = Boolean(contentData.manualFlowStage || script?.manualFlowStage);
-      productionData.preGeneratedAudioPath = contentData.audioPath || null;
+      productionData.manualFlowStage = manualFlowStage;
+      productionData.authorizeNarrationCredits = contentData.authorizeNarrationCredits === true;
+      productionData.preGeneratedAudioPath = contentData.audioPath || contentData.assets?.audio?.path || null;
+      productionData.importedAudioMetadata = contentData.assets?.audio || null;
+      if (manualFlowStage) {
+        productionData.assets.productionRoute = 'manual_google_flow';
+        productionData.assets.flowpilotRequired = false;
+      }
       
       // Add to pipeline
       this.pipeline.push(productionData);
@@ -143,12 +169,12 @@ class ProductionManagementAgent {
     return `prod_${timestamp}_${random}_${extra}`;
   }
 
-  async processScript(script) {
+  async processScript(script, { manualFlowStage = false } = {}) {
     const scriptPath = path.join(__dirname, '..', 'data', 'scripts', `${Date.now()}_script.json`);
     await fs.mkdir(path.dirname(scriptPath), { recursive: true });
     
     // Create formatted script for TTS
-    const ttsScript = this.formatScriptForTTS(script);
+    const ttsScript = this.formatScriptForTTS(script, { preserveApprovedNarration: manualFlowStage });
     
     // Save script files
     await fs.writeFile(scriptPath, JSON.stringify(script, null, 2));
@@ -164,11 +190,13 @@ class ProductionManagementAgent {
       originalPath: scriptPath,
       ttsPath: scriptPath.replace('.json', '_tts.txt'),
       duration: script.duration,
-      sections: mainSections.length
+      sections: mainSections.length,
+      narrationWarnings: manualFlowStage ? scriptScenes(script).flatMap(scene => scene.flowMetadata?.narrationWarnings || []) : []
     };
   }
 
-  formatScriptForTTS(script) {
+  formatScriptForTTS(script, { preserveApprovedNarration = false } = {}) {
+    if (preserveApprovedNarration) return scriptScenes(script).map(scene => scene.scriptText).join('\n\n');
     let ttsText = '';
 
     // Explicit story-beat scenes array
@@ -261,7 +289,18 @@ class ProductionManagementAgent {
     return ttsText;
   }
 
-  async processThumbnail(thumbnail = {}, script = {}) {
+  async processThumbnail(thumbnail = {}, script = {}, { manualFlowStage = false } = {}) {
+    if (manualFlowStage) {
+      const available = thumbnail.path && await fs.access(thumbnail.path).then(() => true).catch(() => false);
+      return {
+        ...thumbnail,
+        path: available ? thumbnail.path : null,
+        originalPath: available ? thumbnail.path : null,
+        status: available ? 'ready' : 'awaiting_manual_image',
+        generatedWith: 'manual-google-flow',
+        simulated: false
+      };
+    }
     try {
       // Try to generate AI thumbnail first
       const thumbnailScript = thumbnail?.script || script || { title: thumbnail?.title || 'Untitled Video' };
@@ -362,7 +401,7 @@ class ProductionManagementAgent {
       const profile = await this.db.getChannelProfile?.() || {};
       const visualStyle = profile.visual_style || 'ethereal';
 
-      if (!productionData.manualFlowStage && !script?.manualFlowStage) {
+      if (!productionData.manualFlowStage) {
         for (const prompt of visualPrompts) {
           const assets = await this.aiVideoGenerator.generateVisualAssets(prompt, visualStyle, 1);
           visualAssets.push(...assets);
@@ -484,28 +523,46 @@ class ProductionManagementAgent {
       const audioPath = path.join(__dirname, '..', 'data', 'audio', `${productionData.id}_narration.mp3`);
 
       if (productionData.preGeneratedAudioPath && await this.aiVideoGenerator.isUsableAudioFile(productionData.preGeneratedAudioPath)) {
-        await fs.mkdir(path.dirname(audioPath), { recursive: true });
         if (path.resolve(productionData.preGeneratedAudioPath) !== path.resolve(audioPath)) {
+          await fs.mkdir(path.dirname(audioPath), { recursive: true });
           await fs.copyFile(productionData.preGeneratedAudioPath, audioPath);
         }
+        const imported = productionData.importedAudioMetadata || {};
         productionData.assets.audio = {
+          ...imported,
           path: audioPath,
-          duration: productionData.estimatedDuration,
-          format: 'mp3',
-          generatedWith: 'local-fixture-tts',
+          duration: Number(imported.duration) > 0 ? Number(imported.duration) : productionData.estimatedDuration,
+          format: imported.format || 'mp3',
+          generatedWith: 'creator-imported',
           quality: 'high',
           status: 'ready',
           simulated: false,
-          provider: 'local-windows-speech',
-          model: 'system-speech-synthesizer',
-          externalTaskId: null,
-          generatedAt: new Date().toISOString(),
-          cost: { billed: false, amount: 0 },
+          provider: imported.provider || 'creator-import',
+          model: imported.model || null,
+          externalTaskId: imported.externalTaskId || null,
+          generatedAt: imported.generatedAt || new Date().toISOString(),
+          cost: imported.cost || { billed: false },
           error: null,
           intentionalSilence: false
         };
         productionData.timeline.audioGenerated = new Date().toISOString();
         return audioPath;
+      }
+
+      if (productionData.manualFlowStage && productionData.authorizeNarrationCredits !== true) {
+        productionData.assets.audio = {
+          path: null,
+          duration: productionData.estimatedDuration,
+          timingBasis: 'estimated',
+          status: 'awaiting_narration',
+          simulated: false,
+          provider: null,
+          model: null,
+          cost: { billed: false },
+          error: 'Import creator narration or explicitly authorize configured TTS before generation.',
+          intentionalSilence: false
+        };
+        return null;
       }
       
       // Read the TTS script
