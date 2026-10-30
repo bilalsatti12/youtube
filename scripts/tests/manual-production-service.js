@@ -191,6 +191,17 @@ async function manualProductionServiceTests(){
     assert.deepEqual(await db.getRow('SELECT * FROM flowpilot_jobs WHERE id=?',[historyId]),historyBefore);
     assert.equal(JSON.stringify(await db.listProductionScenes(productionId)),parentBefore);
     mark('The synthetic historical unresolved FlowPilot attempt and all seven original parent scene records remain byte-for-byte unchanged.');
+    const savedShotInventory=JSON.stringify(await service.shots(audioId));
+    await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()));server=null;
+    await db.close();await db.initialize();
+    const reopened=new ManualProductionService(db,new SceneRepairService(db,{}, {dataRoot:directory}));
+    assert.equal(JSON.stringify(await reopened.shots(audioId)),savedShotInventory);
+    assert.equal((await reopened.status(manyId)).shots[0].id,many[273].id);
+    const reopenedAudio=await reopened.status(audioId);
+    assert.equal(reopenedAudio.output.creatorVisualAudioReview.renderSha256,renderState.output.renderSha256);
+    assert.equal(reopenedAudio.timing.alignmentVerified,true);
+    assert.deepEqual(await db.getRow('SELECT * FROM flowpilot_jobs WHERE id=?',[historyId]),historyBefore);
+    mark('Closing and reopening the actual isolated SQLite file preserves every exact shot/image/approval binding, aligned narration, final review, resume position and historical attempt.');
     return {passed:results.length,checks:results,syntheticFixturesOnly:true,providerCalls:0,canonicalAssetsCreated:false};
   }finally{
     if(server)await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
