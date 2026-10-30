@@ -79,6 +79,25 @@ async function getMediaDuration(filePath) {
   throw new Error(`Could not determine media duration for ${filePath}`);
 }
 
+/** Decode the complete audio stream and count PCM samples without buffering it in memory.
+ * Container duration can include encoder delay/padding and is not a speech clock.
+ */
+async function getDecodedAudioDuration(filePath) {
+  const sampleRate = 16000;
+  const { stderr } = await runFFmpeg([
+    '-nostdin', '-hide_banner', '-nostats', '-v', 'info', '-xerror', '-i', filePath,
+    '-map', '0:a:0', '-vn',
+    '-af', `aresample=${sampleRate},aformat=sample_fmts=s16:channel_layouts=mono,astats=metadata=0:reset=0`,
+    '-ar', String(sampleRate), '-ac', '1', '-f', 'null', '-'
+  ]);
+  const counts = Array.from(String(stderr || '').matchAll(/Number of samples:\s*(\d+(?:\.\d+)?)/g), match => Number(match[1]));
+  const sampleCount = counts.at(-1);
+  if (!Number.isSafeInteger(sampleCount) || sampleCount <= 0 || counts.some(count => count !== sampleCount)) {
+    throw new Error('Decoded audio did not provide an intact positive mono PCM sample count');
+  }
+  return { method: 'decoded_pcm_sample_count', sampleRate, channels: 1, sampleFormat: 's16le', sampleCount, decodedDuration: sampleCount / sampleRate };
+}
+
 function ffmpegInstallHint() {
   const hints = {
     win32: 'winget install Gyan.FFmpeg (then restart your terminal)',
@@ -90,4 +109,4 @@ function ffmpegInstallHint() {
   return `FFmpeg not found. Install it with: ${platformHint} — or run "npm install" again to fetch the bundled ffmpeg-static binary, or set FFMPEG_PATH to your ffmpeg executable.`;
 }
 
-module.exports = { getFFmpegPath, getFFprobePath, getMediaDuration, checkFFmpeg, runFFmpeg, ffmpegInstallHint };
+module.exports = { getFFmpegPath, getFFprobePath, getMediaDuration, getDecodedAudioDuration, checkFFmpeg, runFFmpeg, ffmpegInstallHint };

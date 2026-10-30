@@ -180,6 +180,7 @@ class OperatorService {
       const service = new ManualProductionService(this.db, { dataRoot: this.dataRoot, proofService: () => proof });
       const current = await service.bundle(production.id);
       const state = current.assets?.manualFlow, output = state?.output, finalVideo = current.assets?.finalVideo;
+      if(state?.narration?.alignmentDraft&&state.narration.alignmentDraft.status!=='accepted')blockers.push('Current narration playback review is unfinished; previous timestamps cannot authorize this output');
       if (state?.version !== 1 || state.prepared !== true) return ['Current manual storyboard is unavailable'];
       const shots = await service.shots(current.id), scenes = current.scenes || await this.db.listProductionScenes(current.id);
       const identity = inputIdentity(state, shots, scenes);

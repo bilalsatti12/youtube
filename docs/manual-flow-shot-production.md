@@ -9,11 +9,11 @@ FlowPilot remains an optional historical integration. A disconnected extension d
 Open an existing production from Studio's content review. **Manual Google Flow** appears first. The original seven-scene proof, source/editorial controls, scene-repair wizard and configured narration options remain available below it. FlowPilot history has its own collapsed section.
 
 1. Review the approved script and exact spoken narration. Import the original narration audio with rights confirmation when available. Existing configured TTS options remain explicit creator actions; this workspace never starts paid voice generation automatically.
-2. Import creator-reviewed alignment for the actual audio, or prepare a clearly labelled provisional storyboard while real narration is missing. Preparation does not generate media. Review the exact storyboard inventory and approve its current plan hash before importing artwork.
+2. With narration imported, select **Align actual audio locally**. Listen to flagged phrases, correct their boundaries with playback controls and accept the reviewed alignment. Keep the reviewed-JSON importer as a fallback. Without real narration, preparation remains a clearly labelled provisional storyboard. Review the exact storyboard inventory and approve its current plan hash before importing artwork.
 3. Choose the original approved character front and personally approve the production's versioned identity policy. Inspect the actual original image and its hash. Add only the additional view/expression references required by the current shot.
 4. Open one image requirement. Read its exact spoken text, timestamps, action, framing, environment, props, references and large editable prompt. Copy the prompt and open Google Flow manually. Review the provider's current mode, availability and charges yourself.
 5. Generate and download the chosen original using the provider's normal controls. Upload that file into the exact Studio shot with rights confirmation. Inspect its actual full-resolution preview and original-file link. Import remains pending approval.
-6. Complete all personal visual checks, then accept or reject the current image. A rejection preserves its file. A revised prompt is saved for a creator-operated retry; saving it does not generate anything. Approved artwork cannot be silently replaced.
+6. Inspect the grouped 14 personal visual criteria. The explicit **I personally inspected all 14** gesture can record them together; any failed criterion stays unchecked. Accept or reject separately, or use **Accept reviewed image + next**. Controls start fresh for each image. A rejection preserves its file. Saving a revised prompt does not generate anything. Approved artwork cannot be silently replaced.
 7. Use **Previous**, **Next**, a chapter/scene selector, a requirement number, or **Jump to missing**. Navigation saves edited shot fields first. **Save progress** persists the current stable shot ID for later resumption.
 8. Assemble locally only after the current storyboard, all required artwork and actual narration alignment are approved and intact. Watch and listen to the actual output before making any creative-quality or final-publication claim.
 
@@ -29,9 +29,23 @@ There is no fixed creative image count or quota based on assumed API prices. Eve
 
 ## Narration timing and reconciliation
 
-An imported audio file is decoded and measured. Measured total duration alone does not provide measured word or sentence timestamps. Without alignment, shot boundaries remain estimates and final rendering is blocked.
+An imported audio file is decoded and measured. Measured total duration alone does not provide measured word or sentence timestamps. Without accepted alignment, shot boundaries remain estimates and final rendering is blocked.
 
-The alignment importer accepts a named, creator-reviewed method, exact spoken segments and real start/end timestamps for the current audio hash. It validates the entire narration in order, rejects missing/extra text and invalid/overlapping/out-of-audio timestamps, and refuses word-count estimates presented as measured alignment. This implementation does not perform automatic speech recognition or independently listen to validate a human attestation.
+### Local automatic proposals
+
+The explicit local alignment action uses the installed Windows `System.Speech` en-US recognizer and the exact approved spoken script. FFmpeg decodes narration into mono 16 kHz PCM; decoded sample count supplies its duration clock. Recognition runs on those actual audio bytes with script-constrained sentence grammar. The adapter records each recognized word's audio fragment position and duration, maps exact words back to the source text in order, then proposes the phrase/action boundaries used by the shot planner. These are acoustic candidates, with recognition omissions and uncertainty retained, rather than word-count timing estimates. Microsoft's [`RecognitionResult.GetAudioForWordRange`](https://learn.microsoft.com/en-us/dotnet/api/system.speech.recognition.recognitionresult.getaudioforwordrange?view=netframework-4.8.1) returns audio associated with recognized words.
+
+The adapter compiles repository-owned C# with the existing .NET compiler. It uses the installed en-US engine, downloads no model, invokes no paid provider and opens no microphone. This inspected route is Windows-specific; it does not promise equivalent engines on other operating systems or language support. If the compiler/engine is unavailable, a recognition deadline is reached, or words cannot be matched safely, Studio shows the blocker and preserves unknown boundaries as `null`. It never fills missing words with estimated timestamps. A challenging recording may still require substantial playback review.
+
+Confidence is an engine-relative score, **not a calibrated probability or an approval**. Low-confidence, missing and corrected phrases require personal review. Microsoft's [word-confidence documentation](https://learn.microsoft.com/en-us/dotnet/api/system.speech.recognition.recognizedwordunit.confidence?view=netframework-4.8.1) explicitly distinguishes relative scores from the likelihood of a correct result.
+
+### Playback correction and persistence
+
+The same Manual Flow modal displays one narration phrase at a time, its proposed bounds, relative confidence, reason for review and a count of remaining flagged phrases. Use the actual audio player's playback/scrub controls, **Play this phrase**, **Start at playback position**, **End at playback position**, and **Jump to phrase needing review**. Correct only uncertain boundaries and personally confirm those phrases. The final acceptance confirms the complete candidate inventory, including high-confidence matches; recognition never automatically approves timing or artwork.
+
+**Save alignment review progress** persists partial bounds and personal review flags without making them render authority. **Accept reviewed audio alignment** validates the complete exact spoken coverage and flagged/corrected reviews, bound to the current narration hash, source-text hash and draft revision. A changed audio/script snapshot cannot accept a stale draft. Use **Reconcile changed narration** afterwards to retain existing shot IDs and imported artwork while reviewing its new timeline. None of these controls approves a Character Master, an image or a video.
+
+When automatic recognition is unavailable, **Prepare playback review** creates the same phrase list with unassigned bounds, so listening and capture controls can build a reviewed alignment without writing JSON. The existing collapsed importer remains available for an already reviewed alignment file. It accepts a named method, exact spoken segments and real start/end timestamps for the current audio hash; it rejects omitted/extra text, invalid/overlapping/out-of-audio timestamps and word-count estimates presented as measured alignment.
 
 For example, the JSON shape is:
 
@@ -45,7 +59,7 @@ For example, the JSON shape is:
 }
 ```
 
-These example words and numbers illustrate the format only. They are not timing evidence for Aru or any saved production. Supply timestamps reviewed against the actual recording. The UI binds the request to its current narration SHA-256 automatically.
+These example words and numbers illustrate the fallback format only. They are not timing evidence for Aru or any saved production. Normal local alignment/playback review does not require a creator to write this file. The UI binds reviewed requests to the current narration SHA-256 automatically.
 
 Reviewed sentence alignment can still contain an estimated image cut inside a sentence. The planner flags those cuts instead of labelling them measured. Import exact reviewed cut boundaries and reconcile before final rendering. A changed narration file invalidates timing/storyboard review. Reconciliation preserves shot IDs and artwork; an ambiguous change is refused or remains explicitly estimated for further review.
 
@@ -77,18 +91,31 @@ The existing seven-scene, 54-second Aru proof and its original IDs are preserved
 
 ## Implementation and verification
 
-The primary implementation is `dashboard/manual-shots.js`, `utils/manual-production-service.js`, `utils/narration-shot-planner.js` and `utils/manual-shot-renderer.js`. The existing content/scene API, database, Manual Flow wizard and FFmpeg services remain in use. The shot API is under `/api/content/:id/manual-flow`; mutations require current shot revisions, explicit review and the existing editable-production authority.
+The primary implementation is `dashboard/manual-shots.js`, `utils/manual-production-service.js`, `utils/narration-alignment-service.js`, `scripts/narration/WindowsSpeechAlign.cs`, `utils/narration-shot-planner.js` and `utils/manual-shot-renderer.js`. The existing content/scene API, database, Manual Flow wizard and FFmpeg services remain in use. The shot API is under `/api/content/:id/manual-flow`; alignment proposals/reviews live inside the existing production's narration state. Mutations require current identity/revision, explicit review and the existing editable-production authority.
 
 Focused checks:
 
 ```text
 node scripts/tests/manual-shots-ui.js
+node scripts/tests/automatic-narration-alignment.js
+node scripts/tests/manual-alignment-review.js
+node scripts/tests/windows-speech-alignment.js
 node scripts/tests/narration-shot-planner.js
 node scripts/tests/manual-shot-renderer.js
 npm test
 npm run lint
 ```
 
-UI tests use offline data and a virtual DOM harness; planner tests use synthetic narration. Renderer tests use isolated synthetic files. Report these separately from actual desktop/browser inspection, creator-approved media, provider generation and a real canonical output. This guide records behavior and review requirements, not evidence that a live browser or saved production has completed them.
+UI tests use offline data and a virtual DOM harness; planner tests use synthetic narration. Renderer tests use isolated synthetic files. The Windows integration test uses disposable locally spoken audio, checks real word fragments, compares the timing shift after adding actual leading silence, and leaves unrelated speech unassigned. Missing installed components are reported as explicit skips; no download is started. These tests are separate from actual desktop/browser inspection, creator-approved narration/artwork, provider generation and a canonical output. This guide records behavior and review requirements, not evidence that a live browser or saved production has completed them.
+
+### Recorded local speech verification, 30 October 2026
+
+The installed `MS-1033-80-DESK` recognizer and offline David test voice were exercised without downloading a model or calling a provider. A two-sentence fixture matched all 13 source words and produced three meaningful image phrases. Adding exactly one second of real leading silence moved the first recognized word by one second. An unrelated script yielded zero matched words and unassigned boundaries. These controls test acoustic evidence, not a creator's production voice.
+
+The separate seven-role Aru reconstruction in `scripts/tests/aru-voice-alignment.js` produced **67.027875 seconds** of decoded offline speech and **20 image requirements**: establishing views, action, object details, reactions and consequences. All 179 script words stayed in the storyboard; 148 received safe acoustic matches. In the recorded run, ten phrases required listening review, including four with unassigned boundaries. The matcher does not claim complete alignment. Extra unmatched speech and incomplete/error runs remain explicit review requirements. Partial edits cannot reactivate older accepted timestamps through reconciliation or rendering.
+
+That fixture creates its own temporary SQLite production and never fills the empty spoken fields of the canonical seven-scene, 54-second proof. It generates no canonical artwork, records no creator approval, and remains blocked on alignment/storyboard review, approved character identity and all twenty original images. Its optional CLI deliverables stay under ignored `temp/deliverables/aru-actual-audio-alignment` for listening and inspection.
+
+Reproducible checks include `scripts/tests/automatic-narration-alignment.js` (mocked recognition controls), `scripts/tests/windows-speech-alignment.js` (actual installed recognition), `scripts/tests/manual-alignment-review.js` (draft/approval/restart protection), `scripts/tests/decoded-audio-duration.js` (real PCM clock), and `scripts/tests/aru-voice-alignment.js` (the labelled reconstruction). A speech test that lacks its installed engine/voice reports that limitation rather than downloading one. These results do not establish a live desktop UI pass; real browser inspection must use its normal permission gate.
 
 Follow the [private source-only workflow](../CONTRIBUTING.md#mind-decode-us-private-development-workflow-formerly-inside-the-pattern) for verified source changes. Never commit runtime databases, narration, images, rendered videos, tokens or private logs. Off-device backup setup stays deferred.
