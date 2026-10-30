@@ -276,7 +276,6 @@ Normally aim for about 80–90% meaningful main-story illustration SCREEN TIME, 
     }
 
     return sections
-      .slice(0, 24)
       .map((section, index) => {
         const rawContent = Array.isArray(section.content)
           ? section.content

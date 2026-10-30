@@ -7,12 +7,14 @@ const { ProvenanceService } = require('./provenance-service');
 
 const VIDEO_EXTENSIONS = new Set(['.mp4']);
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+// Recognize unfilled template instructions only; ordinary bracketed narration is spoken text.
+const templateLine=line=>/^\s*(?:(?:example|case(?:\s+study)?)\s*\d*\s*:\s*)?\[(?:specific|insert|add|detailed|example|explain|describe|key|your)\b[^\]]*\]\s*[.!]?\s*$/i.test(line);
 
 function textFromSection(section = {}) {
-  if (typeof section.content === 'string') return /\[[^\]]*\]/.test(section.content) ? '' : section.content;
-  if (Array.isArray(section.content)) return section.content.filter(item => typeof item === 'string' && !/\[[^\]]*\]/.test(item)).join(' ');
+  if (typeof section.content === 'string') return templateLine(section.content)?'':section.content;
+  if (Array.isArray(section.content)) return section.content.filter(item => typeof item === 'string'&&!templateLine(item)).join(' ');
   if (Array.isArray(section.items)) return section.items.map(item => `${item.title || ''}. ${item.description || ''}`).join(' ');
-  if (Array.isArray(section.steps)) return section.steps.map(item => `${item.title || ''}. ${item.description || ''}`).join(' ');
+  if (Array.isArray(section.steps)) return section.steps.map(item => `${item.title || ''}. ${item.description || ''}${item.tip?' '+item.tip:''}`).join(' ');
   return '';
 }
 
@@ -119,6 +121,7 @@ function buildFlowMetadata(rawScene = {}, index = 0, totalScenes = 1, script = {
   );
 
   return {
+    narrationWarnings:rawScene.narrationWarnings||[],
     visualIdentity,
     evidenceTier: rawScene.evidenceTier || null,
     reconstructionNote: rawScene.reconstructionNote || null,
@@ -170,7 +173,6 @@ function scriptScenes(script = {}) {
       script.introduction.credibility
     ]
       .filter(Boolean)
-      .filter(line => !/welcome back to the channel|working with hundreds of people|spent months researching this topic/i.test(line))
       .join(' ');
     if (scriptText) rawScenes.push({
       label: 'Introduction',
@@ -185,6 +187,7 @@ function scriptScenes(script = {}) {
   for (const [index, section] of mainSections.entries()) {
     const scriptText = textFromSection(section);
     rawScenes.push({
+      narrationWarnings:(Array.isArray(section.content)?section.content:[section.content]).filter(line=>typeof line==='string'&&templateLine(line)).map(line=>`Unfilled template instruction excluded from spoken text; review the source narration: ${line}`),
       label: section.title || `Scene ${index + 1}`,
       scriptText,
       duration: Number.isFinite(Number(section.duration))
@@ -787,6 +790,10 @@ class SceneRepairService {
 
   async rebuild(productionId) {
     const bundle = await this.getEditableBundle(productionId);
+    if (bundle.assets?.manualFlow?.version===1) {
+      if(!this.manualProduction)throw this.error('Manual shot production service is unavailable',503);
+      return this.manualProduction.render(productionId,{confirmed:true});
+    }
     const scenes = await this.db.listProductionScenes(productionId);
     if (!scenes.length) throw this.error('No scene manifest is available', 409);
     const missing = [];

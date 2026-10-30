@@ -1,4 +1,4 @@
-/* global renderIntelligence, renderVisualStudio, renderVisualProofExtras, renderProofSceneQC, checkedVisual, loadFlowpilot, renderFlowpilotPanel, renderFlowpilotScene */
+/* global renderIntelligence, renderVisualStudio, renderVisualProofExtras, renderProofSceneQC, checkedVisual, loadFlowpilot, renderFlowpilotPanel, renderFlowpilotScene, renderManualShotWorkspace, loadManualShotWorkspace */
 const ui = {
   state: null,
   currentView: 'overview',
@@ -948,7 +948,27 @@ function renderDiscoverabilityPanel(item) {
   </section>`;
 }
 
+const legacyManualReviewItems=new Map();
 function renderSceneEditor(item, canReview = true) {
+  legacyManualReviewItems.set(item.id,{item,canReview});
+  return `${renderManualShotWorkspace(item,canReview)}${item.assets?.visualProof?`<details class="manual-original-proof"><summary>Original seven-scene proof · source and editorial review</summary>${renderVisualProofExtras(item)}</details>`:''}
+    <details class="manual-legacy-editor" data-manual-legacy-editor="${escapeHTML(item.id)}"><summary>Existing scene repair and configured narration options · optional</summary><p>Original scene IDs, imported artwork and per-scene narration controls remain available. Shot-level Manual Flow above is the primary production route.</p><div data-manual-legacy-body></div></details>
+    <details class="manual-flowpilot-audit" data-manual-flowpilot-audit="${escapeHTML(item.id)}"><summary>FlowPilot historical jobs and optional adapter · not required for production</summary><p>Unresolved attempts remain preserved for audit. Opening this section reads status only; no generation, retry or pairing is started.</p><div data-manual-flowpilot-body></div></details>`;
+}
+
+document.addEventListener('toggle',async event=>{
+  const node=event.target;
+  if(!node.open||!node.matches('[data-manual-legacy-editor],[data-manual-flowpilot-audit]'))return;
+  const id=node.dataset.manualLegacyEditor||node.dataset.manualFlowpilotAudit,entry=legacyManualReviewItems.get(id);if(!entry)return;
+  if(node.matches('[data-manual-legacy-editor]')){
+    const body=node.querySelector('[data-manual-legacy-body]');if(!body.dataset.loaded){body.innerHTML=renderLegacySceneEditor(entry.item,entry.canReview);body.dataset.loaded='true';}
+  }else{
+    const body=node.querySelector('[data-manual-flowpilot-body]');if(body.dataset.loaded)return;
+    try{await loadFlowpilot();body.innerHTML=renderFlowpilotPanel(entry.item);body.dataset.loaded='true';}catch(error){body.textContent=`Optional FlowPilot status unavailable: ${error.message}. Manual Flow remains available.`;}
+  }
+},true);
+
+function renderLegacySceneEditor(item, canReview = true) {
   const scenes = item.scenes || [];
   if (!scenes.length) return '';
   const verifiedSources = (item.provenance?.sources || []).filter(source => source.status === 'verified');
@@ -962,7 +982,7 @@ function renderSceneEditor(item, canReview = true) {
   const storyRatio = screenTime > 0 ? Math.round(storyScreenTime / screenTime * 100) : 0;
   const missingAssetsCount = scenes.filter(scene => scene.status === 'missing_asset' || !scene.assetPath).length;
   const approvedCount = scenes.filter(scene => Boolean(scene.sceneApproved || scene.flowMetadata?.sceneApproved)).length;
-  return `${renderVisualProofExtras(item)}${renderFlowpilotPanel(item)}<section class="scene-repair-panel">
+  return `<section class="scene-repair-panel">
     <div class="panel-heading scene-heading">
       <div><p class="eyebrow">MANUAL GOOGLE FLOW PRE-RENDER STUDIO · SCENE REPAIR</p><h3>Story-beat visual direction &amp; manual artwork import</h3><p>Copy each scene's original Google Flow prompt, generate and upload full-frame 16:9 artwork per beat, approve each scene, and assemble the clean final video locally.</p></div>
       ${canReview ? `<button type="button" class="button primary small" data-rebuild-scenes="${escapeHTML(item.id)}">${missingAssetsCount ? 'Blocked: Upload Missing Artwork' : 'Assemble / Rebuild Final Video'}</button>` : ''}
@@ -1094,7 +1114,6 @@ async function openContent(productionId) {
   $('#loading').classList.add('active');
   try {
     const item = await api(`/api/content/${encodeURIComponent(productionId)}`);
-    await loadFlowpilot().catch(()=>null);
     const data = item.editorData || {};
     const title = data.title || item.seo?.title || item.script?.title || item.strategy?.topic || 'Untitled content';
     const description = data.description || item.seo?.description || '';
@@ -1141,6 +1160,10 @@ async function openContent(productionId) {
       </form>`;
     $('#content-review-form').dataset.productionId = item.id;
     $('#content-dialog').showModal();
+    loadManualShotWorkspace(item.id).catch(error=>{
+      const body=document.querySelector(`[data-manual-production="${item.id}"] [data-manual-workspace-body]`);
+      if(body)body.innerHTML=`<p class="danger-text">Manual shot progress could not load: ${escapeHTML(error.message)}</p><button type="button" class="button secondary" data-manual-action="refresh">Reload saved progress</button>`;
+    });
   } catch (error) {
     showToast(error.message, 'error');
   } finally {

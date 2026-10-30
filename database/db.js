@@ -508,6 +508,20 @@ class Database {
         UNIQUE(production_id, position),
         FOREIGN KEY (production_id) REFERENCES productions(id)
       )`,
+      `CREATE TABLE IF NOT EXISTS production_shots (
+        id TEXT PRIMARY KEY,
+        production_id TEXT NOT NULL,
+        scene_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 1,
+        active INTEGER NOT NULL DEFAULT 1,
+        data TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(production_id) REFERENCES productions(id),
+        FOREIGN KEY(scene_id) REFERENCES production_scenes(id)
+      )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS production_shot_order ON production_shots(production_id,position) WHERE active=1`,
       `CREATE TABLE IF NOT EXISTS production_scene_revisions (
         id TEXT PRIMARY KEY,
         production_id TEXT NOT NULL,

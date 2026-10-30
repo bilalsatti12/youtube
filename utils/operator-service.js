@@ -1,10 +1,14 @@
 const fs = require('fs').promises;
+const path = require('path');
+const crypto = require('crypto');
 const axios = require('axios');
 const { Logger } = require('./logger');
 
 class OperatorService {
-  constructor(db) {
+  constructor(db, options = {}) {
     this.db = db;
+    this.dataRoot = options.dataRoot || path.resolve(__dirname, '../data');
+    this.manualProofService = options.manualProofService;
     this.logger = new Logger('OperatorService');
   }
 
@@ -34,7 +38,7 @@ class OperatorService {
       this.check('video', Boolean(finalVideo?.path && !finalVideo?.simulated),
         finalVideo?.simulated
           ? 'Only a simulated video was produced'
-          : finalVideo?.path ? 'Final MP4 is ready' : 'Final MP4 is missing')
+          : finalVideo?.path ? 'Final MP4 asset is present' : 'Final MP4 is missing')
     ];
 
     const topic = String(production.strategy?.topic || '').trim();
@@ -58,13 +62,15 @@ class OperatorService {
     }
 
     const audio = production.assets?.audio || {};
+    const manualFlow = production.assets?.manualFlow;
+    const manualRoute = manualFlow?.version === 1 && manualFlow.prepared === true;
     const intentionalSilence = audio.intentionalSilence === true &&
       String(audio.silenceReason || '').trim().length >= 10 &&
       Boolean(audio.silenceConfirmedAt);
     const productionAudioReady = !audio.simulated && await this.fileExists(audio.path);
     const scenes = production.scenes || [];
     let sceneAudioReady = false;
-    if (scenes.length) {
+    if (scenes.length && !manualRoute) {
       const flowpilotUnapproved = scenes.filter(scene=>scene.flowMetadata?.flowpilot && (!scene.flowMetadata.sceneApproved || !scene.flowMetadata.visualQC));
       if(flowpilotUnapproved.length) checks.push(this.check('flowpilot_artwork',false,`${flowpilotUnapproved.length} FlowPilot scene(s) require creator visual approval`));
       const readiness = [];
@@ -75,9 +81,13 @@ class OperatorService {
       }
       sceneAudioReady = readiness.every(Boolean);
     }
-    const narrationReady = intentionalSilence || productionAudioReady || sceneAudioReady;
+    const narrationReady = manualRoute
+      ? manualFlow.narration?.rightsConfirmed === true && manualFlow.narration?.alignmentVerified === true && await this.fileExists(manualFlow.narration?.path)
+      : intentionalSilence || productionAudioReady || sceneAudioReady;
     checks.push(this.check('narration', narrationReady,
-      intentionalSilence
+      manualRoute
+        ? narrationReady ? 'Imported narration has reviewed real alignment; exact source identity is checked with the manual output' : 'Import rights-confirmed real narration and verify its alignment before final approval'
+        : intentionalSilence
         ? `Intentional silence confirmed: ${audio.silenceReason}`
         : narrationReady
           ? `Narration is ready${audio.provider ? ` via ${audio.provider}` : ''}`
@@ -121,7 +131,7 @@ class OperatorService {
       ));
     }
 
-    if (scenes.length) {
+    if (scenes.length && !manualRoute) {
       const invalidScenes = scenes.filter(scene =>
         !scene.assetPath || ['missing_asset', 'failed', 'generating', 'needs_rebuild', 'visual_stale'].includes(scene.status) ||
         !['current', 'intentional_silence'].includes(scene.narrationStatus)
@@ -137,7 +147,11 @@ class OperatorService {
           : `${unlicensedUploads.length} uploaded scene asset${unlicensedUploads.length === 1 ? '' : 's'} lack rights confirmation`));
     }
 
-    if (production.assets?.visualProof) {
+    if (manualRoute) {
+      const blockers = await this.manualFlowBlockers(production);
+      checks.push(this.check('manual_flow_output', blockers.length === 0,
+        blockers.length ? blockers.join('; ') : 'Exact approved shots, narration, references and render retain separate creator visual/audio approval'));
+    } else if (production.assets?.visualProof) {
       const { VisualProductionService } = require('./visual-production-service');
       const proofService = new VisualProductionService(this.db);
       const blockers = await proofService.blockers(production);
@@ -153,6 +167,49 @@ class OperatorService {
       blockingFailures: blockingFailures.map(check => check.id),
       checks
     };
+  }
+
+  /** Versioned manual production replaces only parent-scene/proof-specific checks. */
+  async manualFlowBlockers(production) {
+    const blockers = [], digest = value => crypto.createHash('sha256').update(value).digest('hex');
+    try {
+      const { ManualProductionService, inputIdentity, requiredReferenceIdentity } = require('./manual-production-service');
+      const { VisualProductionService } = require('./visual-production-service');
+      const { validateTimeline } = require('./manual-shot-renderer');
+      const proof = this.manualProofService || new VisualProductionService(this.db, null, { dataRoot: this.dataRoot });
+      const service = new ManualProductionService(this.db, { dataRoot: this.dataRoot, proofService: () => proof });
+      const current = await service.bundle(production.id);
+      const state = current.assets?.manualFlow, output = state?.output, finalVideo = current.assets?.finalVideo;
+      if (state?.version !== 1 || state.prepared !== true) return ['Current manual storyboard is unavailable'];
+      const shots = await service.shots(current.id), scenes = current.scenes || await this.db.listProductionScenes(current.id);
+      const identity = inputIdentity(state, shots, scenes);
+      const { planHash, sourceHash, identityPolicyHash, imageManifestHash, narrationSha256 } = identity;
+      const shotManifest = shots.map(shot => ({ id: shot.id, revision: shot.revision, assetSha256: shot.asset?.sha256 }));
+      const inputHash = digest(JSON.stringify(identity));
+      const timeline = validateTimeline(shots, state.narration);
+      if (!timeline.ok) blockers.push(...timeline.blockers);
+      if (!state.storyboard?.approved || state.storyboard.planHash !== planHash) blockers.push('Current complete storyboard needs creator approval');
+      if (state.sourceHash !== sourceHash) blockers.push('Parent narration or scene source changed; reconcile the preserved storyboard');
+      if (state.narration?.rightsConfirmed !== true || !await service.intact(state.narration)) blockers.push('Exact rights-confirmed narration is missing or changed');
+      for (const shot of shots) {
+        if (shot.asset?.rightsConfirmed !== true || !await service.intact(shot.asset)) blockers.push(`${shot.id}: approved original image is missing, changed or lacks confirmed rights`);
+        if (shot.approval?.identityPolicyHash !== identityPolicyHash) blockers.push(`${shot.id}: identity reference policy changed after review`);
+        const references = await service.references(current, shot, shots);
+        if (references.some(reference => reference.required && !reference.ready)) blockers.push(`${shot.id}: required current identity references need approval`);
+        if(JSON.stringify(requiredReferenceIdentity(references))!==JSON.stringify(shot.approval?.references||[]))blockers.push(`${shot.id}: required reference image identity changed after artwork review`);
+      }
+      if (!output || output.planHash !== planHash || output.sourceHash !== sourceHash || output.identityPolicyHash !== identityPolicyHash || output.imageManifestHash !== imageManifestHash || output.inputHash !== inputHash || output.narrationSha256 !== narrationSha256 || JSON.stringify(output.shotManifest) !== JSON.stringify(shotManifest)) blockers.push('Rendered output does not bind the exact current shot, narration and reference inventory');
+      if (output?.stale === true || finalVideo?.stale === true || finalVideo?.creatorReviewRequired === true) blockers.push('Current render remains stale or awaits its separate creator review');
+      if (!output || JSON.stringify(output.timeline) !== JSON.stringify(timeline.timeline) || !Number.isFinite(output.duration) || Math.abs(output.duration - (state.narration?.duration || 0)) > 0.15) blockers.push('Decoded output coverage no longer matches the complete narration timeline');
+      const qc = output?.technicalQC;
+      if (qc?.decode !== true || qc.audioPresent !== true || qc.width !== 1920 || qc.height !== 1080 || qc.fps !== 30 || qc.technicalOnly === true || qc.clippingRisk !== false) blockers.push('Real decoded audio/video quality checks are incomplete or identify clipping risk');
+      if (finalVideo?.simulated || finalVideo?.path !== output?.path || production.assets?.finalVideo?.path !== finalVideo?.path || !await service.intact({ path: finalVideo?.path, sha256: output?.renderSha256 })) blockers.push('Exact reviewed final MP4 is missing, changed or simulated');
+      const review = output?.creatorVisualAudioReview;
+      if (review?.confirmed !== true || !['visual', 'audio', 'coverage'].every(key => review.checks?.[key] === true) || review.renderSha256 !== output?.renderSha256 || review.planHash !== planHash || review.narrationSha256 !== narrationSha256 || typeof review.at !== 'string' || !Number.isFinite(Date.parse(review.at))) blockers.push('Creator must separately watch and listen to this exact current render and confirm visual, audio and coverage review');
+    } catch (_error) {
+      blockers.push('Current manual production identity could not be verified; preserve assets and review before publishing');
+    }
+    return [...new Set(blockers)];
   }
 
   check(id, passed, message, blocking = true) {

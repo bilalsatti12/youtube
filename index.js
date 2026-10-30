@@ -396,6 +396,8 @@ class YouTubeAutomationAgent {
     };
   }
   setupAPI() {
+    // Large reviewed alignment manifests use pagination in the UI, not a creative shot-count cap.
+    this.app.use('/api/content/:id/manual-flow', express.json({ limit: '20mb' }));
     this.app.use(express.json({ limit: '1mb' }));
     this.app.use((req, res, next) => {
       if (!req.path.startsWith('/api/flowpilot/bridge/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('origin')) {
@@ -405,7 +407,8 @@ class YouTubeAutomationAgent {
       }
       // Keep local editing, manual artwork imports and FFmpeg rebuilds available in Setup Mode.
       const providerOperation = /^\/generate$|^\/publish\/|\/generate$|\/publish-now$|\/approve$|\/retry$|\/regenerate$|\/narration$|\/readiness\/run$|\/retention\/.*\/refresh$|\/engagement\/.*\/(sync|draft-replies)$|\/experiments(?:\/|$)|\/operator\/(start|runs\/.*\/resume)$|\/jobs\/.*\/resume$|\/automation\/resume$/;
-      const localCreativeReview = /^\/api\/learning\/recommendations\/[^/]+\/(approve|reject)$/.test(req.path);
+      const localCreativeReview = /^\/api\/learning\/recommendations\/[^/]+\/(approve|reject)$/.test(req.path)
+        || req.method==='PUT'&&/^\/api\/content\/[^/]+\/manual-flow\/narration$/.test(req.path);
       if (this.setupRequired && req.method !== 'GET' && providerOperation.test(req.path) && !localCreativeReview) {
         return res.status(409).json({ error: 'Setup Mode: provider operations, production, scheduling and publication are disabled.' });
       }
@@ -523,6 +526,7 @@ class YouTubeAutomationAgent {
     const protect = this.requireAPIKey();
     if (this.scenes) require('./utils/visual-production-api').registerVisualProductionAPI(this, protect);
     if (this.scenes) require('./utils/flowpilot-api').registerFlowPilotAPI(this, protect);
+    if (this.scenes) require('./utils/manual-production-api').registerManualProductionAPI(this, protect);
     const intelligenceRoute = handler => async (req, res) => {
       try { return res.json({ success: true, result: await handler(await this.getChannelIntelligence(), req) }); }
       catch (error) { return res.status(error.status || 500).json({ error: error.message }); }

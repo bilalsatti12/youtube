@@ -85,3 +85,11 @@ For every task, inspect Git status and preserve existing work; implement and ver
 Preserve the original public upstream as a fetch source. Never push to the original author's repository, force-push, reset history, overwrite unrelated work, or update main without explicit authorization. Exclude `.env`, API keys, OAuth credentials/tokens, runtime SQLite databases, generated/imported videos/audio/images, local backup archives, dependencies and private logs.
 
 The current backup requirement is private GitHub source preservation. Off-device cloud/external/encrypted backup setup is deferred by the creator. Do not request a destination/passphrase again or block development on off-device backup availability. GitHub source does not include the runtime database/media; make no claim of full disaster recovery.
+
+## Mind Decode US manual production policy
+
+The creator's permanent 30 October 2026 decision makes the existing Manual Google Flow content-review workspace the primary route. Narration determines ordered image shots within the existing production/scene database; there is no fixed creative image quota. Preserve all narration and child-shot associations, and use pagination/batched processing for long timelines. Keep FlowPilot optional and preserve its historical jobs/pairing without retries or state resets.
+
+The versioned, explicitly reviewed `manual_identity_v1` policy uses a genuinely approved original identity front and references needed for each shot. It leaves the full canonical nine-reference Master lock intact. Exact-file rights, all personal visual checks and output viewing/listening still apply. Audio-duration measurements and text estimates must not be presented as verified word/cut alignment; final assembly requires reviewed timestamps for the actual narration and complete approved visual coverage. Never automatically invoke a paid image or voice provider.
+
+See [Manual Google Flow shot production](docs/manual-flow-shot-production.md) for the creator workflow, timing limitations, identity/review boundaries and focused checks. Describe synthetic/offline tests, real desktop inspection and actual creator-approved output separately; an offline pass is not a live provider or browser success claim.
