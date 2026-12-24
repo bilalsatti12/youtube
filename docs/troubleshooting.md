@@ -25,4 +25,4 @@ Logs are written to `logs/`.
 
 ## Getting help
 
-Questions and setup help go in [Discussions](https://github.com/darkzOGx/youtube-automation-agent/discussions). Issues are for bugs; the bug report template asks for the capability check block, which diagnoses most problems instantly.
+Questions and setup help go in [Discussions](https://github.com/bilalsatti12/youtube/discussions). Issues are for bugs; the bug report template asks for the capability check block, which diagnoses most problems instantly.

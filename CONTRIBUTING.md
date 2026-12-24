@@ -70,7 +70,7 @@ The screenshots in the README are captured by `npm run docs:screenshots`, which 
 
 ## Where help is most wanted
 
-Check the [open issues](https://github.com/darkzOGx/youtube-automation-agent/issues) and the roadmap in the latest [release notes](https://github.com/darkzOGx/youtube-automation-agent/releases). Current priorities: Gemini image/TTS parity, slideshow rendering performance, and template-content quality.
+Check the [open issues](https://github.com/bilalsatti12/youtube/issues) and the roadmap in the [changelog](CHANGELOG.md). Current priorities: Gemini image/TTS parity, slideshow rendering performance, and template-content quality.
 
 ## Reporting bugs
 
@@ -78,7 +78,7 @@ Use the bug report template — it asks for the startup capability check (`🔎 
 
 ## Mind Decode US private development workflow (formerly Inside the Pattern)
 
-The creator authorizes routine commits and pushes of verified non-secret project source to `https://github.com/bilalsatti12/youtube.git` on `dev/inside-the-pattern`.
+The creator authorizes routine commits and pushes of verified non-secret project source to `https://github.com/bilalsatti12/youtube.git` on `master`.
 
 For every task, inspect Git status and preserve existing work; implement and verify the requested changes; run relevant tests and lint; review every changed/new/untracked source file; commit all intended source, tests, safe configuration examples, scripts and documentation; push the private development branch; verify the remote SHA matches local HEAD; and report that SHA and push status.
 
