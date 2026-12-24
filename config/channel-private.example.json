@@ -1,0 +1,37 @@
+{
+  "ownChannelId": "YOUR_YOUTUBE_CHANNEL_ID",
+  "competitors": [
+    {
+      "handle": "ExampleChannel1",
+      "name": "Example Channel 1",
+      "category": "direct_psychology",
+      "role": "Why you study this channel",
+      "priority": 2,
+      "channelId": "COMPETITOR_CHANNEL_ID"
+    },
+    {
+      "handle": "ExampleChannel2",
+      "name": "Example Channel 2",
+      "category": "adjacent_visual",
+      "role": "Why you study this channel",
+      "priority": 1,
+      "channelId": "COMPETITOR_CHANNEL_ID"
+    },
+    {
+      "handle": "ExampleChannel3",
+      "name": "Example Channel 3",
+      "category": "direct_psychology",
+      "role": "Why you study this channel",
+      "priority": 2,
+      "channelId": "COMPETITOR_CHANNEL_ID"
+    },
+    {
+      "handle": "ExampleChannel4",
+      "name": "Example Channel 4",
+      "category": "direct_psychology",
+      "role": "Why you study this channel",
+      "priority": 2,
+      "channelId": "COMPETITOR_CHANNEL_ID"
+    }
+  ]
+}

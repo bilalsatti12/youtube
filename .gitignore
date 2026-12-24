@@ -112,6 +112,7 @@ data/*.db-wal
 
 # Private channel notes for AI agents
 AGENTS.local.md
+config/channel-private.json
 reports/mind-decode-us/
 docs/mind-decode-us-competitor-research.md
 docs/mind-decode-us-rebrand.md

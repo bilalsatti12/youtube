@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const { chromium } = require('playwright');
 const { Database } = require('../../database/db');
 const { CHANNEL_DESCRIPTION, CONTENT_PILLARS, EVIDENCE_TIERS } = require('../../utils/channel-editorial-context');
+const { loadChannelConfig } = require('../../utils/channel-config');
 
 // Explicit local desktop acceptance, separate from unit tests. Creates one labelled
 // disposable reference and removes that exact row in finally; no public refresh or model call.
@@ -43,7 +44,7 @@ async function rebrandDesktop() {
     assert.equal(state.profile.channel_name, 'Mind Decode US');
     assert.equal(state.profile.editorialMetadata.description, CHANNEL_DESCRIPTION);
     assert.equal(state.profile.editorialMetadata.identityBinding.status, 'creator_confirmed_rebrand');
-    assert.equal(state.profile.editorialMetadata.identityBinding.channelId, 'YOUR_YOUTUBE_CHANNEL_ID');
+    assert.equal(state.profile.editorialMetadata.identityBinding.channelId, loadChannelConfig().ownChannelId);
     assert.deepEqual(state.profile.editorialMetadata.contentPillars, CONTENT_PILLARS.map(pillar => pillar.id));
     assert.equal(state.profile.editorialMetadata.cadenceTargetPerWeek, 1);
     assert.equal(state.profile.editorialMetadata.cadenceIsCreatorTarget, true);

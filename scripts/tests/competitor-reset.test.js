@@ -7,12 +7,16 @@ const { ChannelIntelligenceService } = require('../../utils/channel-intelligence
 const { ChannelLearningEngine } = require('../../utils/channel-learning-engine');
 const { ScriptWriterAgent } = require('../../agents/script-writer-agent');
 const { APPROVED_COMPETITORS, channelIdentity, catalogFromPage, comparison } = require('../../utils/competitor-research');
+const { loadChannelConfig, EXAMPLE_CONFIG } = require('../../utils/channel-config');
 
 async function testCompetitorReset() {
+  // Use the public example list so the test never depends on the private configuration.
+  const configured = APPROVED_COMPETITORS.splice(0, APPROVED_COMPETITORS.length, ...loadChannelConfig(EXAMPLE_CONFIG).competitors);
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'competitor-reset-fixture-'));
   const db = new Database(); db.dbPath = path.join(root, 'isolated.sqlite');
   let checks = 0; const check = () => { checks++; };
   try {
+    assert.deepEqual(loadChannelConfig(path.join(root, 'missing.json')), { ownChannelId: null, competitors: [] });
     await db.initialize(); const service = new ChannelIntelligenceService(db); await service.initialize();
     const old = await service.addReference({ url: 'https://www.youtube.com/@OldFixture', category: 'adjacent_visual' });
     await service.saveLesson(old.id, { basis: 'CREATOR_NOTE', finding: 'ISOLATED OLD NOTE', application: 'Old fixture only', topic: 'old fixture', uncertainty: 'Not real inspection' });
@@ -33,7 +37,7 @@ async function testCompetitorReset() {
     assert.equal((await db.getRow("SELECT COUNT(*) n FROM productions WHERE id='preserved_fixture'")).n, 1); check();
     const invalidated = await db.getRow("SELECT * FROM content_ideas WHERE id='old_card'"); assert.equal(invalidated.status, 'invalidated'); assert.equal(invalidated.planning_context, null); assert.equal(invalidated.recommendation_key, null); check();
     let refs = await service.listReferences(); assert.equal(refs.length, 4); assert.equal(new Set(refs.map(ref => ref.external_id)).size, 4); check();
-    const duplicate = await service.addReference({ url: 'https://www.youtube.com/@ExampleChannel3', category: 'direct_psychology' }); assert.equal(duplicate.external_id, identities[2].verifiedChannelId); assert.equal((await service.listReferences()).length, 4); check();
+    const duplicate = await service.addReference({ url: 'https://www.youtube.com/@examplechannel3', category: 'direct_psychology' }); assert.equal(duplicate.external_id, identities[2].verifiedChannelId); assert.equal((await service.listReferences()).length, 4); check();
     await assert.rejects(() => service.addReference({ url: 'https://www.youtube.com/@OtherFixture', category: 'direct_psychology' }), /locked/);
     await assert.rejects(() => service.updateReference(refs[0].id, { archived: true }), /selection/); check();
     const html = 'ytInitialData = ' + JSON.stringify({ metadata: { channelMetadataRenderer: { externalId: identities[0].verifiedChannelId, title: 'FIXTURE', vanityChannelUrl: 'https://www.youtube.com/@ExampleChannel1' } } });
@@ -68,6 +72,7 @@ async function testCompetitorReset() {
     assert.ok(refs.every(item => item.metadata.generationId === 'fixture_generation')); assert.equal((await db.getRow('SELECT COUNT(*) n FROM scripts')).n, 0); check();
     console.log(`Competitor reset: ${checks} focused checks passed (isolated fixtures; no external media or model calls).`); return checks;
   } finally {
+    APPROVED_COMPETITORS.splice(0, APPROVED_COMPETITORS.length, ...configured);
     if (db.db) await db.close();
     assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep)); await fs.rm(root, { recursive: true, force: true });
   }

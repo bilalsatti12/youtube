@@ -1,12 +1,10 @@
 const crypto = require('node:crypto');
 const { extractYouTubeJSON, parsePublicYouTubeVideo } = require('./youtube-metadata-validator');
 
-const APPROVED_COMPETITORS = [
-  { handle: 'ExampleChannel1', name: 'Example Channel 1', category: 'direct_psychology', role: 'Psychology topics, curiosity, explanatory framing and packaging', priority: 2 },
-  { handle: 'ExampleChannel2', name: 'Example Channel 2', category: 'adjacent_visual', role: 'Primary Creative Benchmark', priority: 1 },
-  { handle: 'ExampleChannel3', name: 'ExampleChannel3', category: 'direct_psychology', role: 'Emotional relatability, accessible psychology, character expression and narration tone', priority: 2 },
-  { handle: 'ExampleChannel4', name: 'Example Channel 4', category: 'direct_psychology', role: 'Curiosity, specific micro-behaviors, surprising questions and philosophical psychology', priority: 2 }
-].map(item => ({ ...item, url: `https://www.youtube.com/@${item.handle}` }));
+const { loadChannelConfig } = require('./channel-config');
+
+// The approved list is private: it comes from the Git-ignored config/channel-private.json.
+const APPROVED_COMPETITORS = loadChannelConfig().competitors;
 const COVERAGE_STATES = ['METADATA_INSPECTED', 'THUMBNAIL_VISUALLY_INSPECTED', 'VIDEO_VISUALLY_REVIEWED', 'AUDIO_NARRATION_REVIEWED', 'SCRIPT_STRUCTURE_REVIEWED', 'CREATIVE_LESSON_VERIFIED'];
 const digest = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const text = value => value?.simpleText || value?.runs?.map(run => run.text).join('') || '';
@@ -153,6 +151,7 @@ class CompetitorResearch {
     return lesson;
   }
   async resetApprovedSet({ identities, expectedReferenceIds, generationId }) {
+    if (APPROVED_COMPETITORS.length !== 4) throw new Error('Add exactly four approved competitors to config/channel-private.json first.');
     if (!generationId || identities.length !== 4 || identities.some(i => !/^UC[\w-]{22}$/.test(i.verifiedChannelId || '')) || new Set(identities.map(i => i.verifiedChannelId)).size !== 4 || APPROVED_COMPETITORS.some(a => !identities.some(i => i.verifiedHandle === a.handle && i.identityVerified))) throw new Error('Four distinct exact approved identities are required before reset');
     await this.db.executeQuery('BEGIN IMMEDIATE');
     try {

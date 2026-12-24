@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { loadChannelConfig } = require('../../utils/channel-config');
 
 async function channelEvidenceDesktop() {
   const base = 'http://127.0.0.1:3457';
@@ -22,7 +23,7 @@ async function channelEvidenceDesktop() {
     await page.goto(base); await page.waitForSelector('[data-recommendation-card]');
     let state = await snapshot();
     assert.equal(state.channel.identityVerified, true);
-    assert.equal(state.channel.channelId, 'YOUR_YOUTUBE_CHANNEL_ID');
+    assert.equal(state.channel.channelId, loadChannelConfig().ownChannelId);
     assert.equal(state.channel.videos.filter(video => video.publicationStatus === 'public_published').length, 4);
     assert.equal(state.channel.officialMeasurements.ctr, null); checks.push('Verified own-channel identity and four current public published references; unknown Analytics values remain null.');
     assert.equal(state.recommendations.length, 3);
@@ -45,8 +46,9 @@ async function channelEvidenceDesktop() {
     state = await snapshot();
     assert.equal(state.channel.fullInventoryAvailable, false);
     assert.ok(state.channel.videos.every(video => video.retrievedAt && video.impressions === null && video.retention === null)); checks.push('Explicit public refresh works in Setup Mode; inventory completeness and missing private measurements stay explicit.');
-    const psych = state.references.find(item => item.metadata.title === 'Example Channel 1');
-    assert.equal(psych.metadata.verifiedChannelId, 'COMPETITOR_CHANNEL_ID');
+    const approved = loadChannelConfig().competitors[0];
+    const psych = state.references.find(item => item.metadata.title === approved.name);
+    assert.equal(psych.metadata.verifiedChannelId, approved.channelId);
     assert.equal(psych.metadata.creatorConfirmation?.confirmed || false, false);
     assert.equal(psych.reviewStates.FULL_VIDEO_REVIEWED, undefined);
     await page.locator(`[data-open-reference="${psych.id}"]`).click();
@@ -60,7 +62,7 @@ async function channelEvidenceDesktop() {
     await page.locator('[data-save-lesson] summary').click();
     await page.locator('[data-save-lesson] [name="rationale"]').scrollIntoViewIfNeeded();
     await capture('structured-lesson-controls.png');
-    await page.locator('#reference-dialog [data-close]').click(); checks.push('Correct ExampleChannel1 public identity, creator confirmation state, recent uploads and structured lesson controls inspected.');
+    await page.locator('#reference-dialog [data-close]').click(); checks.push('Correct competitor public identity, creator confirmation state, recent uploads and structured lesson controls inspected.');
     await page.locator('#creative-memory').scrollIntoViewIfNeeded();
     assert.match(await page.locator('#creative-memory').textContent(), /Assistant metadata observation/);
     await capture('saved-observation.png'); checks.push('Genuine saved observation identifies assistant, metadata method and uncertainty without claiming creator approval or footage review.');
