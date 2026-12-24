@@ -1,14 +1,14 @@
-YouTube Automation Agent
+# YouTube Automation Agent
 
-Intelligent, Autonomous & Human-Controlled AI Content Creation Platform
+### Intelligent, Autonomous & Human-Controlled AI Content Creation Platform
 
-"License" (https://img.shields.io/badge/License-MIT-green.svg)
-"Node.js" (https://img.shields.io/badge/Node.js-18.17%2B-green.svg)
-"AI Powered" (https://img.shields.io/badge/AI-Powered-blue.svg)
-"Open Source" (https://img.shields.io/badge/Open-Source-orange.svg)
-"Platform" (https://img.shields.io/badge/Platform-Self--Hosted-purple.svg)
+![License](https://img.shields.io/badge/License-MIT-green.svg)
+![Node.js](https://img.shields.io/badge/Node.js-18.17%2B-green.svg)
+![AI Powered](https://img.shields.io/badge/AI-Powered-blue.svg)
+![Open Source](https://img.shields.io/badge/Open-Source-orange.svg)
+![Platform](https://img.shields.io/badge/Platform-Self--Hosted-purple.svg)
 
-Overview
+## Overview
 
 YouTube Automation Agent is an open-source, AI-powered content creation and channel management platform designed to make professional video production accessible to independent creators, developers, startups, and small businesses.
 
@@ -20,17 +20,17 @@ Unlike traditional automation systems, YouTube Automation Agent is designed to l
 
 Every video remains under human control before publication.
 
-"Dashboard Overview" (assets/screenshots/overview.png)
+![Dashboard Overview](assets/screenshots/overview.png)
 
-Project Vision
+## Project Vision
 
 Our vision is to build an accessible, intelligent, and sustainable open-source ecosystem where creators can use artificial intelligence to improve productivity without sacrificing content quality, originality, or editorial control.
 
 The project aims to bridge the gap between expensive proprietary content automation platforms and affordable, customizable, self-hosted alternatives.
 
-Core Features
+## Core Features
 
-1. Autonomous AI Channel Operator
+### 1. Autonomous AI Channel Operator
 
 - Intelligent content strategy development.
 - Audience and niche analysis.
@@ -41,7 +41,7 @@ Core Features
 - Configurable channel objectives.
 - Human-controlled publishing decisions.
 
-2. Intelligent Research & Content Strategy
+### 2. Intelligent Research & Content Strategy
 
 - Evidence-based topic research.
 - Competitor content analysis.
@@ -52,7 +52,7 @@ Core Features
 - Repetition avoidance.
 - Configurable content pillars.
 
-3. AI-Powered Script Generation
+### 3. AI-Powered Script Generation
 
 - Long-form video scripts.
 - Short-form content scripts.
@@ -63,7 +63,7 @@ Core Features
 - Source-based factual verification.
 - Calls to action and metadata generation.
 
-4. Multimedia & Video Production
+### 4. Multimedia & Video Production
 
 - AI-generated narration.
 - AI-generated images and visuals.
@@ -76,7 +76,7 @@ Core Features
 - Budget-controlled AI video generation.
 - Resumable production workflows.
 
-5. SEO & Content Discoverability
+### 5. SEO & Content Discoverability
 
 - Video title generation.
 - Description optimization.
@@ -86,7 +86,7 @@ Core Features
 - Evidence-based content optimization.
 - Advisory SEO quality checks.
 
-6. Human-in-the-Loop Quality Control
+### 6. Human-in-the-Loop Quality Control
 
 Responsible automation is a fundamental principle of the platform.
 
@@ -103,9 +103,9 @@ Every video passes through a human-controlled review process before publication.
 
 Simulated or placeholder media cannot be approved for publication.
 
-"Content Review" (assets/screenshots/review.png)
+![Content Review](assets/screenshots/review.png)
 
-7. Analytics & Intelligent Learning
+### 7. Analytics & Intelligent Learning
 
 The platform uses channel performance data to identify opportunities for improvement.
 
@@ -120,7 +120,7 @@ The platform uses channel performance data to identify opportunities for improve
 - Evidence-based optimization recommendations.
 - Human-approved learning updates.
 
-8. Controlled Growth Experiments
+### 8. Controlled Growth Experiments
 
 - Title variant testing.
 - Thumbnail variant testing.
@@ -129,7 +129,7 @@ The platform uses channel performance data to identify opportunities for improve
 - Controlled content optimization.
 - Human-approved implementation of successful experiments.
 
-9. Audience Engagement Studio
+### 9. Audience Engagement Studio
 
 - YouTube comment synchronization.
 - Audience feedback analysis.
@@ -139,7 +139,7 @@ The platform uses channel performance data to identify opportunities for improve
 - AI-generated reply drafts.
 - Human-approved comment responses.
 
-10. Shorts Repurposing Studio
+### 10. Shorts Repurposing Studio
 
 - Convert approved long-form videos into vertical Shorts drafts.
 - Generate 9:16 video formats.
@@ -148,35 +148,36 @@ The platform uses channel performance data to identify opportunities for improve
 - Reduce unnecessary generation costs.
 - Maintain human approval before publishing.
 
-AI Provider Ecosystem
+## AI Provider Ecosystem
 
 The platform supports multiple AI providers, allowing developers and creators to choose services based on their requirements, budget, and availability.
 
-Text & Reasoning Models
+### Text & Reasoning Models
 
-Provider| Supported
-OpenAI| Yes
-Google Gemini| Yes
-Anthropic Claude| Via OpenRouter
-OpenRouter| Yes
-DeepSeek| Yes
-Kimi| Yes
-MiMo| Yes
-GLM| Yes
-MiniMax| Yes
+| Provider | Supported |
+|---|---|
+| OpenAI | Yes |
+| Google Gemini | Yes |
+| Anthropic Claude | Via OpenRouter |
+| OpenRouter | Yes |
+| DeepSeek | Yes |
+| Kimi | Yes |
+| MiMo | Yes |
+| GLM | Yes |
+| MiniMax | Yes |
 
-Voice & Narration
+### Voice & Narration
 
 - ElevenLabs
 - OpenAI
 - Google Gemini
 
-Image Generation
+### Image Generation
 
 - OpenAI
 - Google Gemini
 
-Video Generation
+### Video Generation
 
 - Seedance
 - MiniMax H3
@@ -187,10 +188,11 @@ Video Generation
 
 The modular provider architecture reduces dependency on a single AI ecosystem and gives users greater flexibility over production costs and workflows.
 
-System Architecture
+## System Architecture
 
 The platform follows a modular, multi-stage content production architecture.
 
+```text
 Channel Objectives
         |
         v
@@ -225,22 +227,25 @@ Human-Approved Learning
         |
         v
 Future Content Optimization
+```
 
-Technology Stack
+## Technology Stack
 
-Technology| Purpose
-Node.js| Backend application
-JavaScript| Core application logic
-FFmpeg| Video rendering and processing
-Playwright| Browser-based rendering
-YouTube Data API v3| Channel integration
-YouTube Analytics API| Performance analysis
-OAuth 2.0| Secure authentication
-Multiple AI APIs| Intelligent content generation
-GitHub Actions| Continuous integration
+| Technology | Purpose |
+|---|---|
+| Node.js | Backend application |
+| JavaScript | Core application logic |
+| FFmpeg | Video rendering and processing |
+| Playwright | Browser-based rendering |
+| YouTube Data API v3 | Channel integration |
+| YouTube Analytics API | Performance analysis |
+| OAuth 2.0 | Secure authentication |
+| Multiple AI APIs | Intelligent content generation |
+| GitHub Actions | Continuous integration |
 
-Project Structure
+## Project Structure
 
+```text
 youtube/
 ├── agents/
 ├── assets/
@@ -267,10 +272,11 @@ youtube/
 ├── CHANGELOG.md
 ├── LICENSE
 └── README.md
+```
 
-Getting Started
+## Getting Started
 
-Prerequisites
+### Prerequisites
 
 - Node.js 18.17 or newer.
 - npm package manager.
@@ -279,37 +285,51 @@ Prerequisites
 - YouTube API credentials.
 - At least one supported AI provider API key.
 
-Installation
+### Installation
 
 Clone the repository:
 
+```bash
 git clone https://github.com/bilalsatti12/youtube.git
+```
 
 Navigate to the project directory:
 
+```bash
 cd youtube
+```
 
 Install dependencies:
 
+```bash
 npm install
+```
 
 Install Chromium for browser-based rendering:
 
+```bash
 npx playwright install chromium
+```
 
 Run the interactive configuration walkthrough:
 
+```bash
 npm run walkthrough
+```
 
 Start the application:
 
+```bash
 npm start
+```
 
 Open the dashboard:
 
+```text
 http://localhost:3456
+```
 
-YouTube API Configuration
+## YouTube API Configuration
 
 1. Visit the Google Cloud Console.
 2. Create a new Google Cloud project.
@@ -320,7 +340,9 @@ YouTube API Configuration
 7. Download the credentials JSON file.
 8. Save the file as:
 
+```text
 config/credentials.json
+```
 
 9. Add your Google account as a test user if the application is in testing mode.
 10. Complete authentication through the application.
@@ -329,7 +351,7 @@ Google Cloud Console:
 
 https://console.cloud.google.com/
 
-Production Readiness
+## Production Readiness
 
 Before activating autonomous workflows, users should run the production readiness verification from the dashboard.
 
@@ -345,19 +367,20 @@ The verification process checks:
 
 This process helps identify configuration issues before production begins.
 
-Automation Schedule
+## Automation Schedule
 
-Task| Default Schedule
-Content generation| Daily at 06:00
-Publishing queue| Every 15 minutes
-Analytics collection| Daily at 09:00
-Content optimization| Daily at 22:00
-Audience engagement synchronization| Every 4 hours
-Weekly strategy review| Sunday at 08:00
+| Task | Default Schedule |
+|---|---|
+| Content generation | Daily at 06:00 |
+| Publishing queue | Every 15 minutes |
+| Analytics collection | Daily at 09:00 |
+| Content optimization | Daily at 22:00 |
+| Audience engagement synchronization | Every 4 hours |
+| Weekly strategy review | Sunday at 08:00 |
 
 Scheduling uses the server's local time and respects the platform's human approval requirements.
 
-Privacy & Security
+## Privacy & Security
 
 The platform is designed around self-hosted operation and user-controlled infrastructure.
 
@@ -370,7 +393,7 @@ The platform is designed around self-hosted operation and user-controlled infras
 
 API keys, authentication tokens, and private credentials should never be committed to a public repository.
 
-Responsible AI Principles
+## Responsible AI Principles
 
 The project promotes responsible and transparent use of artificial intelligence.
 
@@ -388,7 +411,7 @@ Its design emphasizes:
 
 The platform is intended for legitimate content creation, not spam, deceptive publishing, artificial engagement, or unauthorized content reproduction.
 
-Project Reach & Ecosystem Impact
+## Project Reach & Ecosystem Impact
 
 Professional content creation often requires multiple expensive tools, specialized technical knowledge, and considerable manual effort.
 
@@ -409,9 +432,9 @@ The repository is currently in its early adoption stage. Its potential impact li
 
 Future development will focus on improving reliability, accessibility, documentation, and community participation.
 
-Development Roadmap
+## Development Roadmap
 
-Phase 1 — Platform Reliability
+### Phase 1 — Platform Reliability
 
 - Improve application stability.
 - Expand automated test coverage.
@@ -420,7 +443,7 @@ Phase 1 — Platform Reliability
 - Optimize video rendering performance.
 - Improve installation and onboarding.
 
-Phase 2 — Advanced AI Intelligence
+### Phase 2 — Advanced AI Intelligence
 
 - Improve multi-agent collaboration.
 - Expand research capabilities.
@@ -430,7 +453,7 @@ Phase 2 — Advanced AI Intelligence
 - Explore native Anthropic Claude integration.
 - Improve long-term learning capabilities.
 
-Phase 3 — Content Quality & Optimization
+### Phase 3 — Content Quality & Optimization
 
 - Improve thumbnail analysis.
 - Enhance storytelling intelligence.
@@ -439,7 +462,7 @@ Phase 3 — Content Quality & Optimization
 - Strengthen factual verification.
 - Expand controlled growth experiments.
 
-Phase 4 — Security & Scalability
+### Phase 4 — Security & Scalability
 
 - Conduct comprehensive security reviews.
 - Improve credential management.
@@ -448,7 +471,7 @@ Phase 4 — Security & Scalability
 - Improve deployment flexibility.
 - Expand monitoring and recovery systems.
 
-Phase 5 — Open-Source Community Growth
+### Phase 5 — Open-Source Community Growth
 
 - Improve contributor documentation.
 - Publish verified production examples.
@@ -457,29 +480,33 @@ Phase 5 — Open-Source Community Growth
 - Establish transparent project milestones.
 - Explore additional integrations.
 
-Documentation
+## Documentation
 
-- "Feature Guide" (docs/features.md)
-- "AI Provider Configuration" (docs/providers.md)
-- "API Reference" (docs/api.md)
-- "Troubleshooting Guide" (docs/troubleshooting.md)
-- "Contributing Guidelines" (CONTRIBUTING.md)
-- "Project Changelog" (CHANGELOG.md)
-- "Examples" (examples/README.md)
+- [Feature Guide](docs/features.md)
+- [AI Provider Configuration](docs/providers.md)
+- [API Reference](docs/api.md)
+- [Troubleshooting Guide](docs/troubleshooting.md)
+- [Contributing Guidelines](CONTRIBUTING.md)
+- [Project Changelog](CHANGELOG.md)
+- [Examples](examples/README.md)
 
-Testing
+## Testing
 
 Run the automated test suite:
 
+```bash
 npm test
+```
 
 Run code quality checks:
 
+```bash
 npm run lint
+```
 
 Contributors are encouraged to verify their changes before submitting pull requests.
 
-Contributing
+## Contributing
 
 Open-source collaboration is welcome.
 
@@ -494,7 +521,7 @@ Developers can contribute through:
 - Performance optimization.
 - Accessibility improvements.
 
-Contribution Workflow
+### Contribution Workflow
 
 1. Fork the repository.
 2. Create a feature branch.
@@ -503,9 +530,9 @@ Contribution Workflow
 5. Commit your changes.
 6. Submit a pull request.
 
-Please review "CONTRIBUTING.md" (CONTRIBUTING.md) before contributing.
+Please review [CONTRIBUTING.md](CONTRIBUTING.md) before contributing.
 
-Project Status
+## Project Status
 
 This project is an evolving open-source development initiative.
 
@@ -513,13 +540,13 @@ Existing functionality provides a foundation for further research, experimentati
 
 Community feedback, testing, and contributions are encouraged.
 
-Maintainer & Acknowledgments
+## Maintainer & Acknowledgments
 
-Repository Maintainer: Bilal Khurshid
+**Repository Maintainer:** Bilal Khurshid
 
 GitHub: https://github.com/bilalsatti12
 
-Original Upstream Project: YouTube Automation Agent by darkzOGx.
+**Original Upstream Project:** YouTube Automation Agent by darkzOGx.
 
 Original repository:
 
@@ -527,13 +554,13 @@ https://github.com/darkzOGx/youtube-automation-agent
 
 This repository builds upon the original MIT-licensed project. Full credit is retained for the original author and upstream contributors.
 
-License
+## License
 
 This project is distributed under the MIT License.
 
-See the "LICENSE" (LICENSE) file for the complete license terms and original copyright notices.
+See the [LICENSE](LICENSE) file for the complete license terms and original copyright notices.
 
-Disclaimer
+## Disclaimer
 
 This software is intended for legitimate and responsible content creation.
 
@@ -541,7 +568,7 @@ Users are responsible for complying with applicable laws, copyright requirements
 
 The platform does not guarantee views, revenue, subscriber growth, monetization approval, or viral performance.
 
-Support the Project
+## Support the Project
 
 If you find this project useful, consider supporting its development by:
 
@@ -552,10 +579,10 @@ If you find this project useful, consider supporting its development by:
 - Improving documentation.
 - Sharing verified use cases.
 
-GitHub Repository:
+**GitHub Repository:**
 
 https://github.com/bilalsatti12/youtube
 
 ---
 
-Building the future of accessible, responsible, and intelligent AI-powered content creation through open-source innovation.
+**Building the future of accessible, responsible, and intelligent AI-powered content creation through open-source innovation.**
