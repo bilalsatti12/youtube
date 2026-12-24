@@ -39,7 +39,7 @@
     "moment": "^2.29.4",
     "node-cron": "^3.0.2",
     "openai": "^6.0.0",
-    "playwright": "^1.54.2",
+    "playwright": "^1.55.1",
     "replicate": "^1.4.0",
     "sharp": "^0.34.5",
     "sqlite3": "^5.1.6",
