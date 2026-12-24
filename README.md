@@ -409,8 +409,6 @@ The repository includes documentation covering channel-specific research, creati
 - [Mind Decode US Competitor Research](docs/mind-decode-us-competitor-research.md)
 - [Mind Decode US Visual Bible](docs/mind-decode-us-visual-bible.md)
 - [Mind Decode US Rebrand](docs/mind-decode-us-rebrand.md)
-- [Inside the Pattern Milestone 1](docs/inside-the-pattern-milestone-1.md)
-- [Inside the Pattern Milestone 1.5](docs/inside-the-pattern-milestone-1.5.md)
 
 These documents describe research workflows, visual direction, source-linked story planning, and creative development.
 
