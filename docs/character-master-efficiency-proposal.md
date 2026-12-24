@@ -45,7 +45,6 @@ No policy migration, sheet approval or reduced production gate is included in th
 
 ## Source basis
 
-- [Original Visual Bible](mind-decode-us-visual-bible.md): character, expression, continuity and acceptance direction.
 - [Reference slots and prompts](../utils/visual-proof-plan.js): current three views and six expression/pose requirements.
 - [Master validation](../utils/visual-production-service.js): distinct image imports, front binding, integrity checks and explicit inventory-bound locking.
 - [FlowPilot contracts](../utils/flowpilot-service.js): canonical front/three-quarter/scene-specific expression reference selection.

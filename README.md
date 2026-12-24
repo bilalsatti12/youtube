@@ -402,15 +402,13 @@ youtube/
 
 This repository provides an independent workspace for extending, customizing, and evaluating the upstream platform.
 
-The repository includes documentation covering channel-specific research, creative direction, evidence-based storytelling, and development milestones.
+### Production Documentation
 
-### Research and Development Documentation
+- [Manual shot production](docs/manual-flow-shot-production.md)
+- [Visual production](docs/mind-decode-us-visual-production.md)
+- [FlowPilot integration](docs/flowpilot-integration.md)
 
-- [Mind Decode US Competitor Research](docs/mind-decode-us-competitor-research.md)
-- [Mind Decode US Visual Bible](docs/mind-decode-us-visual-bible.md)
-- [Mind Decode US Rebrand](docs/mind-decode-us-rebrand.md)
-
-These documents describe research workflows, visual direction, source-linked story planning, and creative development.
+These documents describe the image, narration, and review workflows.
 
 Repository changes can be reviewed through the [GitHub Commit History](https://github.com/bilalsatti12/youtube/commits/).
 
