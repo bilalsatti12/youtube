@@ -527,6 +527,9 @@ The platform is intended for legitimate content creation, not spam, deceptive pu
 - [Project Changelog](CHANGELOG.md)
 - [Examples](examples/README.md)
 - [Contributing Guidelines](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
+- [Support](SUPPORT.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
 
 ## Testing and Code Quality
 
