@@ -109,3 +109,6 @@ data/*.db-wal
 
 # Claude worktrees
 .claude/worktrees/
+
+# Private channel notes for AI agents
+AGENTS.local.md
