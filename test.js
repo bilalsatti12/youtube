@@ -95,13 +95,23 @@ class SystemTest {
       { name: 'Mind Decode US Four-Channel Reset and Creative Research', test: () => require('./scripts/tests/competitor-reset.test').testCompetitorReset() }
     ];
 
+    let incomplete = 0;
     let passed = 0;
     let failed = 0;
 
     for (const { name, test } of tests) {
       try {
         console.log(chalk.cyan(`\n🔍 Testing ${name}...`));
-        await test();
+        const result = await test();
+        const skipped = Array.isArray(result?.skipped) ? result.skipped.length : result?.skipped;
+        if (skipped > 0) {
+          const status = result.passed > 0 ? 'PARTIAL' : 'SKIPPED';
+          const reason = Array.isArray(result.skipped) ? result.skipped.join(' ') : result.blocker;
+          console.log(chalk.yellow(`⚠️ ${name} - ${status}: ${reason || 'Integration unavailable'}`));
+          this.testResults[name] = { status, reason };
+          incomplete++;
+          continue;
+        }
         console.log(chalk.green(`✅ ${name} - PASSED`));
         this.testResults[name] = { status: 'PASSED' };
         passed++;
@@ -118,10 +128,13 @@ class SystemTest {
     console.log(chalk.cyan.bold('📊 Test Summary:'));
     console.log(chalk.green(`✅ Passed: ${passed}`));
     console.log(chalk.red(`❌ Failed: ${failed}`));
-    console.log(chalk.cyan(`📝 Total: ${passed + failed}`));
+    console.log(chalk.yellow(`Partial or skipped: ${incomplete}`));
+    console.log(chalk.cyan(`📝 Total: ${tests.length}`));
 
-    if (failed === 0) {
-      console.log(chalk.green.bold('\n🎉 All tests passed! System is ready to run.'));
+    if (failed === 0 && incomplete) {
+      console.log(chalk.yellow('No failures. Review the unavailable integration checks above.'));
+    } else if (failed === 0) {
+      console.log(chalk.green.bold('All test groups passed.'));
       console.log(chalk.cyan('Run: npm start'));
     } else {
       console.log(chalk.yellow.bold('\n⚠️  Some tests failed. Please check the errors above.'));
