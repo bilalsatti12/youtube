@@ -236,7 +236,14 @@ class PublishingSchedulingAgent {
       }
     });
     
-    const videoId = videoUpload.data.id;
+    const videoId = videoUpload?.data?.id;
+    // The server may have accepted the file even if its receipt is incomplete.
+    // Treat this as an unknown outcome so a retry cannot duplicate the upload.
+    if (typeof videoId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(videoId)) {
+      const error = new Error('YouTube returned no usable video ID. Verify the channel before retrying.');
+      error.code = 'UPLOAD_OUTCOME_UNKNOWN';
+      throw error;
+    }
     this.logger.info(`Video uploaded with ID: ${videoId}`);
     scheduleEntry.status = 'uploaded';
     scheduleEntry.youtubeId = videoId;
