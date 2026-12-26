@@ -1,6 +1,6 @@
 # Mind Decode US visual production
 
-Open **Visual studio** at `http://127.0.0.1:3457/#visuals`. The saved Aru proposal and birch-connection proof are drafts. Neither the title nor an episode is approved.
+Open **Visual studio** at [the default local address](http://127.0.0.1:3456/#visuals) or use the port printed at startup. The saved Aru proposal and birch-connection proof are drafts. Neither the title nor an episode is approved.
 
 The permanent 30 October 2026 production decision is documented in [Manual Google Flow shot production](manual-flow-shot-production.md). The content-review modal now starts with narration-driven manual image shots and the explicit `manual_identity_v1` approved-front path. FlowPilot is optional. The full nine-reference Master lock and the original seven-scene proof remain preserved. The numbered steps below describe that existing proof's legacy scene/lock workflow; the new shot route has its own separately reviewed identity, storyboard and narration-alignment contracts.
 

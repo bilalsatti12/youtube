@@ -15,6 +15,12 @@ Most problems show up in the startup capability check (the `🔎 Capability chec
 | Content generation failed | Check your keys and credits, the job's error in the dashboard, and `logs/`. |
 | The dashboard is unreachable from another device | It listens on `127.0.0.1` by default. Set `HOST=0.0.0.0` and an `API_KEY` in `.env`. See [environment variables](providers.md#environment-variables). |
 
+## First run
+
+- If generation is disabled on a fresh install, you are in Setup Mode. [Connect services](../README.md#3-connect-services-when-ready) when ready.
+- If the dashboard does not open, keep the terminal running and check the address it prints. The default health check is [http://127.0.0.1:3456/health](http://127.0.0.1:3456/health).
+- If Node cannot find the planner, start it from the extracted directory containing `package.json` and `utils/`.
+
 ## Debug logging
 
 ```bash
@@ -25,4 +31,4 @@ Logs are written to `logs/`.
 
 ## Getting help
 
-Questions and setup help go in [Discussions](https://github.com/bilalsatti12/youtube/discussions). Issues are for bugs; the bug report template asks for the capability check block, which diagnoses most problems instantly.
+See [Support](../SUPPORT.md) or [report a reproducible problem](https://github.com/bilalsatti12/youtube/issues/new?template=bug_report.yml). Remove credentials, private paths and channel details from logs before sharing.

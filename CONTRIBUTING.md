@@ -1,10 +1,10 @@
 # Contributing
 
-Thanks for contributing! This project moves fast and PRs are reviewed regularly — a few ground rules keep that possible.
+Start with the [offline shot planner](examples/README.md) or the [dashboard setup](README.md#getting-started). If you find a problem, [check existing issues](https://github.com/bilalsatti12/youtube/issues) and include a minimal example. Use [private reporting](SECURITY.md) for security concerns.
 
 ## Ground rules
 
-1. **One concern per PR.** A focused 50-line PR merges in days; a 6,000-line PR mixing features can't be responsibly reviewed. If your change has independent parts, stack them as separate PRs.
+1. **One concern per PR.** Explain the user-visible change and link the issue where possible. If your change has independent parts, stack them as separate PRs.
 2. **Don't regenerate `package-lock.json`** unless your PR is specifically about dependencies. Lockfile churn hides real changes and is a supply-chain review burden.
 3. **Lint and tests must pass** — CI runs `npm run lint` and `npm test` on every PR. If you fix a bug, add a regression test in `test.js` (see the existing `SystemTest` methods for the pattern).
 4. **Rebase on `master`** before opening or updating a PR.
@@ -13,19 +13,20 @@ Thanks for contributing! This project moves fast and PRs are reviewed regularly 
 ## Getting started
 
 ```bash
-git clone <your-fork>
-cd youtube-automation-agent
-npm install        # also fetches the bundled FFmpeg binary
-npm test           # 12 system tests, no credentials needed
+git clone <your-fork> youtube
+cd youtube
+npm ci
+npx playwright install chromium
 npm run lint
+npm test
 ```
 
-You don't need API keys to work on most of the codebase — the test suite and the simulation fallbacks run without them. For end-to-end runs, `npm run setup` walks you through credentials (any one AI provider is enough).
+Replace `<your-fork>` with your fork URL. Run `npm start` for a local dashboard in Setup Mode. Report which checks you ran, the operating system and Node version, and whether you tested live providers or offline fixtures. Keep private keys, runtime data and personal screenshots out of pull requests.
 
 ## Project structure
 
 ```
-youtube-automation-agent/
+youtube/
 ├── agents/          # one file per pipeline agent (strategy, script, thumbnail, SEO, production, publishing, analytics)
 ├── dashboard/       # web dashboard served by index.js
 ├── database/        # SQLite schema and access layer
@@ -70,11 +71,11 @@ The screenshots in the README are captured by `npm run docs:screenshots`, which 
 
 ## Where help is most wanted
 
-Check the [open issues](https://github.com/bilalsatti12/youtube/issues) and the roadmap in the [changelog](CHANGELOG.md). Current priorities: Gemini image/TTS parity, slideshow rendering performance, and template-content quality.
+Check the [open issues](https://github.com/bilalsatti12/youtube/issues) and the [roadmap](docs/roadmap.md). Useful first changes include a reproducible narration edge case, an accessibility fix or a clearer installation step tested on your OS.
 
 ## Reporting bugs
 
-Use the bug report template — it asks for the startup capability check (`🔎 Capability check:` block), which diagnoses most issues instantly.
+Use the [bug report form](https://github.com/bilalsatti12/youtube/issues/new?template=bug_report.yml). Include a sanitized error and your setup steps.
 
 ## Maintainer development workflow
 

@@ -1,7 +1,25 @@
 {
   "name": "youtube-automation-agent",
   "version": "2.11.0",
-  "description": "YouTube Automation Agent is an open-source AI agent that runs a YouTube channel end to end",
+  "description": "Self-hosted YouTube automation with AI scriptwriting, narration-driven storyboards, local FFmpeg rendering, Shorts and channel analytics.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bilalsatti12/youtube.git"
+  },
+  "homepage": "https://github.com/bilalsatti12/youtube#readme",
+  "bugs": {
+    "url": "https://github.com/bilalsatti12/youtube/issues"
+  },
+  "keywords": [
+    "youtube-automation",
+    "youtube-api",
+    "ai-agents",
+    "storyboard",
+    "ffmpeg",
+    "video-editing",
+    "youtube-shorts",
+    "self-hosted"
+  ],
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
