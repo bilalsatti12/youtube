@@ -1100,8 +1100,7 @@ class SystemTest {
 
     try {
       if (!(await checkFFmpeg())) {
-        this.logger.warn('Skipping provider MP4 durability assertion because FFmpeg is unavailable');
-        return;
+        return { skipped: ['FFmpeg is required for the provider MP4 durability check.'] };
       }
       await runFFmpeg(['-y', '-f', 'lavfi', '-i', 'color=c=red:s=320x180:d=1', '-c:v', 'mpeg4', source]);
       const fake = new VideoProvider('seedance', {
@@ -3052,11 +3051,11 @@ class SystemTest {
     const os = require('os');
 
     if (!(await checkFFmpeg())) {
-      this.logger.warn('FFmpeg unavailable — skipping slideshow renderer test');
-      return;
+      return { skipped: ['FFmpeg is required for slideshow rendering.'] };
     }
 
     const sharp = require('sharp');
+    const skipped = [];
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'yaa-slides-'));
 
     try {
@@ -3084,7 +3083,7 @@ class SystemTest {
         browser = await chromium.launch();
       } catch (error) {
         if (!/Executable doesn't exist|playwright install/i.test(error.message)) throw error;
-        this.logger.warn('Chromium is not installed — verified browser-safe image embedding without the live browser assertion');
+        skipped.push('Chromium unavailable for the image loading check.');
       }
       if (browser) {
         try {
@@ -3157,6 +3156,7 @@ class SystemTest {
       await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
     }
 
+    if (skipped.length) return { passed: 1, skipped };
     this.logger.info('Slideshow renderer test completed successfully');
   }
 
