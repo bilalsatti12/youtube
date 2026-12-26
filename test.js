@@ -30,6 +30,7 @@ class SystemTest {
       { name: 'Controlled Growth Experiments Studio', test: () => this.testGrowthExperimentsStudio() },
       { name: 'Outcome and ROI Studio', test: () => this.testOutcomeROIStudio() },
       { name: 'Scene-Aware Retention Studio', test: () => this.testSceneAwareRetentionStudio() },
+      { name: 'YouTube Metadata Boundaries', test: () => require('./scripts/tests/youtube-metadata')() },
       { name: 'Production Readiness Gate', test: () => this.testProductionReadinessGate() },
       { name: 'Durable Multi-Provider Video Generation', test: () => this.testVideoProviderLayer() },
       { name: 'Scene Repair Studio', test: () => this.testSceneRepairStudio() },
