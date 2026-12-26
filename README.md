@@ -1,47 +1,49 @@
-# YouTube Automation Agent
+# YouTube Automation Agent | Self-hosted AI video production
 
-**An open-source, self-hosted AI platform for responsible YouTube content production and intelligent channel management.**
+Plan a video, write a script, review each shot and render an MP4 with FFmpeg. This open-source YouTube automation dashboard runs on Node.js and brings AI scriptwriting, thumbnail planning, YouTube SEO, Shorts creation and scheduled publishing into one workflow.
 
-![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Node.js](https://img.shields.io/badge/Node.js-18.17%2B-green.svg)
-![Self Hosted](https://img.shields.io/badge/deployment-self--hosted-blue.svg)
-![AI](https://img.shields.io/badge/AI-multi--provider-purple.svg)
-![Open Source](https://img.shields.io/badge/Open-Source-orange.svg)
+**[Download source ZIP](https://github.com/bilalsatti12/youtube/archive/refs/heads/master.zip)** · [Quick start](#getting-started) · [Preview the review screen](assets/screenshots/review.png) · [Feature guide](docs/features.md) · [Contribute](CONTRIBUTING.md)
 
-## Overview
+[MIT license](LICENSE) · Node.js 18.17+ · SQLite · [AI providers and costs](docs/providers.md)
 
-YouTube Automation Agent brings topic research, editorial planning, scriptwriting, narration, visual generation, video rendering, publishing, and audience analytics into a unified AI-powered workflow.
+## Getting Started
 
-The platform is designed to help independent creators, developers, educators, and small businesses reduce repetitive production work while retaining complete editorial control.
+**Try the dashboard without API keys.** Install Node.js and npm. Extract the ZIP and open a terminal in the folder containing `package.json`. If you prefer Git, run these two commands instead of downloading the ZIP.
 
-It runs on user-managed infrastructure, supports multiple AI providers, and requires human approval before publishing videos or applying proposed learning updates.
+```bash
+git clone https://github.com/bilalsatti12/youtube.git
+cd youtube
+```
 
-This repository is an independently maintained development initiative based on the original MIT-licensed YouTube Automation Agent by darkzOGx.
+From the project folder, run these commands for either installation method.
 
-![Operator Dashboard](assets/screenshots/overview.png)
+```bash
+npm install
+npx playwright install chromium
+npm start
+```
 
-*Dashboard screenshots contain illustrative sample data, not verified adoption or performance statistics.*
+Open [the local dashboard](http://localhost:3456) and select **Production readiness** to see which services still need configuration. On Linux, if Chromium needs system libraries, use `npx playwright install --with-deps chromium`. For startup errors, see [Troubleshooting](docs/troubleshooting.md).
 
-## Mission and Vision
+![YouTube Automation Agent dashboard showing the channel overview](assets/screenshots/overview.png)
 
-Our mission is to make advanced AI-powered content production accessible, affordable, transparent, and customizable.
+*Screenshots use sample data. Setup Mode keeps generation and publishing disabled.*
 
-Professional video production often requires multiple expensive tools, recurring subscriptions, specialized technical knowledge, and significant manual effort.
+## Choose a video workflow
 
-This project explores an open-source alternative that integrates these workflows into a single intelligent platform.
+| Your goal | Where to start |
+| --- | --- |
+| Make a narrated or faceless YouTube video | [Plan shots from narration](docs/manual-flow-shot-production.md), import original images and check the timing against your recording before rendering locally. |
+| Keep an illustrated character consistent | [Review character references](docs/mind-decode-us-visual-production.md) and inspect each shot before approval. Google Flow artwork is imported manually. |
+| Write scripts and prepare YouTube metadata | [Choose an AI provider](docs/providers.md), draft a hook and review titles, descriptions and tags. |
+| Repurpose a video as YouTube Shorts | Use the [Shorts workflow](docs/features.md) to create a vertical draft with captions from existing footage. |
+| Schedule approved videos and review analytics | [Configure YouTube access](#youtube-api-configuration) and review permissions before connecting your channel. |
 
-The long-term vision is to develop a reliable, human-supervised AI ecosystem that empowers creators without compromising originality, factual accuracy, privacy, or editorial independence.
+### Enable connected features
 
-## Why This Project Matters
+Stop the local server with Ctrl+C. Run `npm run walkthrough` to configure providers and YouTube credentials. Provider calls may cost money. Only when ready, set `STUDIO_SETUP_MODE=false` in your local `.env` and restart with `npm start`. Keep credentials private. The application checks credentials before leaving Setup Mode.
 
-- Reduces technical barriers to AI-powered content creation.
-- Provides an alternative to expensive proprietary automation platforms.
-- Supports independent creators and small businesses.
-- Encourages responsible and transparent AI adoption.
-- Promotes human-controlled autonomous workflows.
-- Supports multiple AI providers instead of relying on a single ecosystem.
-- Provides an extensible foundation for developers and researchers.
-- Encourages open-source collaboration and experimentation.
+This independently maintained project builds on [darkzOGx’s MIT-licensed YouTube Automation Agent](https://github.com/darkzOGx/youtube-automation-agent). See [Independent Development Focus](#independent-development-focus) for changes in this repository.
 
 ## Key Capabilities
 
@@ -257,65 +259,6 @@ See the [AI Provider Guide](docs/providers.md) for configuration details.
 | Multiple AI APIs | Intelligent content generation |
 | GitHub Actions | Continuous integration |
 
-## Getting Started
-
-### Requirements
-
-- Node.js 18.17 or newer.
-- Git and npm.
-- Google account.
-- YouTube API credentials.
-- At least one supported text-provider API key.
-
-### Installation
-
-Clone the repository:
-
-```bash
-git clone https://github.com/bilalsatti12/youtube.git
-cd youtube
-```
-
-Install dependencies:
-
-```bash
-npm install
-```
-
-Install Chromium:
-
-```bash
-npx playwright install chromium
-```
-
-For Linux systems requiring additional dependencies:
-
-```bash
-npx playwright install --with-deps chromium
-```
-
-Run the interactive configuration walkthrough:
-
-```bash
-npm run walkthrough
-```
-
-Start the application:
-
-```bash
-npm start
-```
-
-Open the dashboard:
-
-```text
-http://localhost:3456
-```
-
-The interactive walkthrough helps configure AI providers, test credentials, and connect a YouTube channel.
-
-FFmpeg is installed through the project's npm dependencies.
-
 ## YouTube API Configuration
 
 1. Visit [Google Cloud Console](https://console.cloud.google.com/).
@@ -523,7 +466,7 @@ The platform is intended for legitimate content creation, not spam, deceptive pu
 - [API Reference](docs/api.md)
 - [Troubleshooting Guide](docs/troubleshooting.md)
 - [Project Changelog](CHANGELOG.md)
-- [Examples](examples/README.md)
+- [How to document a verified example](examples/README.md)
 - [Contributing Guidelines](CONTRIBUTING.md)
 - [Security Policy](SECURITY.md)
 - [Support](SUPPORT.md)
