@@ -14,7 +14,7 @@
 
   const MINI_LABELS = {
     overview: 'Home', references: 'Research', visuals: 'Visuals', operator: 'Operator', pipeline: 'Pipeline',
-    calendar: 'Calendar', analytics: 'Stats', readiness: 'Checks', settings: 'Setup'
+    calendar: 'Calendar', analytics: 'Stats', engagement: 'Engage', readiness: 'Checks', settings: 'Setup'
   };
   function ensureMiniLabels() {
     $$('.nav-item').forEach(item => {
@@ -38,18 +38,21 @@
     pipeline: ['CONTENT OPERATIONS', 'From idea to published.', 'Pipeline'],
     calendar: ['EDITORIAL PLANNING', 'Plan before you generate.', 'Calendar'],
     analytics: ['PERFORMANCE', 'Turn results into the next move.', 'Analytics'],
+    engagement: ['AUDIENCE ENGAGEMENT', 'Talk with the people watching.', 'Engagement'],
     readiness: ['PRODUCTION READINESS', 'Verify before autonomy runs.', 'Readiness'],
     settings: ['CHANNEL GUARDRAILS', 'Make every agent sound like you.', 'Setup']
   };
-  let currentView = 'overview';
+  for (const item of $$('.nav-item')) {
+    item.dataset.title = VIEW_META[item.dataset.view]?.[2] || item.dataset.view;
+  }
+  let currentView = ui.currentView;
   const baseSwitchView = window.switchView;
   if (typeof baseSwitchView === 'function') {
-    window.switchView = function (view) {
-      if (!VIEW_META[view]) return baseSwitchView(view);
+    window.switchView = function (view, updateHash = true) {
+      if (!VIEW_META[view]) return baseSwitchView(view, updateHash);
       const changed = view !== currentView;
       currentView = view;
-      baseSwitchView(view);
-      document.title = `${VIEW_META[view][2]} · ${ui.state?.profile?.channel_name || 'Creator Studio'}`;
+      baseSwitchView(view, updateHash);
       if (changed) window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
     };
   }

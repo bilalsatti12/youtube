@@ -105,12 +105,14 @@ class YouTubeAutomationAgent {
       this.logger.info('Loading credentials...');
       this.credentials = new CredentialManager();
       // Leaving Setup Mode requires an explicit local configuration change.
-      const credentialsValid = process.env.STUDIO_SETUP_MODE === 'false' && await this.credentials.validateAll();
+      const connectedMode = process.env.STUDIO_SETUP_MODE === 'false';
+      const credentialsValid = connectedMode && await this.credentials.validateAll();
       this.readiness = new ProductionReadinessService(this.db, this.credentials);
       
       if (!credentialsValid) {
-        console.log(chalk.yellow('\n⚠️  Some credentials are missing or invalid.'));
-        console.log(chalk.yellow('Run: npm run credentials:setup'));
+        console.log(chalk.yellow(connectedMode
+          ? 'Credentials are missing or invalid. Run npm run walkthrough and restart.'
+          : 'Setup Mode is on. Credentials have not been checked. Run npm run walkthrough to configure services.'));
         this.setupRequired = true;
         this.scenes = new SceneRepairService(
           this.db,
@@ -1945,7 +1947,7 @@ class YouTubeAutomationAgent {
       console.log(chalk.white('📈 Analytics: ') + chalk.cyan(`http://localhost:${PORT}/analytics`));
       console.log(chalk.gray('─'.repeat(50)));
       if (this.setupRequired) {
-        console.log(chalk.yellow('\n⚙️  Setup is required. The dashboard is available; run npm run walkthrough to enable generation.'));
+        console.log(chalk.yellow('\nSetup Mode disables generation and publishing. For connected operation, verify credentials, set STUDIO_SETUP_MODE=false in .env and restart.'));
       } else {
         console.log(chalk.yellow('\n🤖 Automation is active. Approved content will be published on schedule.'));
       }

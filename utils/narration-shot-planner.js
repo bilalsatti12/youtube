@@ -25,7 +25,8 @@ function validateAlignment(text,segments,duration) {
   for(const [index,item] of segments.entries()) {
     const spoken=normalized(item?.text ?? item?.word),start=item?.start ?? item?.narrationStart,end=item?.end ?? item?.narrationEnd;
     if(!spoken||!finite(start)||!finite(end)||start<0||end<=start||start<previousEnd-0.000001||end>duration+0.000001)failure(`Alignment segment ${index+1} has invalid, overlapping or out-of-audio timestamps.`);
-    if(index)cursor++;
+    // Only skip a real normalized word separator. Never discard a letter or punctuation.
+    if(index && source.text[cursor]===' ')cursor++;
     if(source.text.slice(cursor,cursor+spoken.length)!==spoken)failure(`Alignment segment ${index+1} does not exactly cover the approved spoken text in order.`);
     clean.push({text:spoken,start,end,sourceStart:source.map[cursor],sourceEnd:source.map[cursor+spoken.length-1]+1});
     cursor+=spoken.length;previousEnd=end;

@@ -3,6 +3,7 @@ const ui = {
   state: null,
   currentView: 'overview',
   refreshing: false,
+  checkingReadiness: false,
   toastTimer: null,
   retentionSnapshotId: null,
   engagementVideoId: null,
@@ -116,7 +117,7 @@ function renderDashboard() {
   const actionableJobs = state.jobs.filter(job => ['queued', 'running', 'failed', 'interrupted'].includes(job.status));
 
   $('#brand-name').textContent = state.profile?.channel_name || 'Automation Studio';
-  document.title = `${state.profile?.channel_name || 'Creator Studio'} · Studio`;
+  updateViewTitle();
   if (ui.currentView === 'overview') $('#view-eyebrow').textContent = (state.profile?.channel_name || 'CHANNEL HOME').toUpperCase();
   $('#setup-banner').classList.toggle('hidden', !state.system.setupRequired);
   $('#system-label').textContent = state.system.setupRequired
@@ -126,6 +127,7 @@ function renderDashboard() {
   $('#automation-toggle').textContent = state.system.automationPaused ? 'Resume automation' : 'Pause automation';
   $('#automation-toggle').disabled = state.system.setupRequired;
   $('#generate-button').disabled = state.system.setupRequired;
+  updateReadinessControls();
   $('#review-badge').textContent = reviews.length;
   $('#review-badge').classList.toggle('hidden', reviews.length === 0);
 
@@ -149,6 +151,19 @@ function renderDashboard() {
   renderReadiness(state.readiness);
   renderOperator(state.channelStrategy, state.operatorRuns || [], { ...state.system, readiness: state.readiness });
   populateSettings(state.profile, state.settings, state.system.videoProviders || []);
+}
+
+function updateReadinessControls() {
+  const setup = ui.state?.system?.setupRequired !== false;
+  const blocked = setup || ui.checkingReadiness;
+  $('#run-readiness-button').disabled = blocked;
+  for (const probe of [$('#paid-image-probe'), $('#paid-video-probe')]) {
+    probe.disabled = blocked;
+    if (setup) probe.checked = false;
+  }
+  $('#readiness-access').textContent = setup
+    ? 'Live checks are disabled in Setup Mode. Configure credentials, set STUDIO_SETUP_MODE=false and restart.'
+    : 'Live provider probes can consume quota or credits.';
 }
 
 function renderReadiness(readiness = {}) {
@@ -839,7 +854,13 @@ function populateSettings(profile = {}, settings = {}, providers = []) {
       : selected?.available ? `${label(selected.id)} is configured (${selected.model}).` : `${label(videoMapping.videoProvider)} credentials are not configured.`;
 }
 
-function switchView(view) {
+function updateViewTitle() {
+  const active = document.querySelector('.nav-item.active');
+  const name = active?.dataset.title || active?.textContent.trim() || ui.currentView;
+  document.title = `${name} · ${ui.state?.profile?.channel_name || 'Creator Studio'}`;
+}
+
+function switchView(view, updateHash = true) {
   ui.currentView = view;
   $$('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.view === view));
   $$('.view').forEach(item => item.classList.toggle('active', item.id === `${view}-view`));
@@ -857,7 +878,8 @@ function switchView(view) {
   };
   $('#view-eyebrow').textContent = titles[view][0];
   $('#view-title').textContent = titles[view][1];
-  location.hash = view;
+  updateViewTitle();
+  if (updateHash && location.hash !== '#' + view) location.hash = view;
   // Loaded on demand rather than in the 8-second dashboard poll to spare API quota.
   if (view === 'analytics') loadChannelSnapshot();
   if (view === 'visuals') renderVisualStudio();
@@ -1808,7 +1830,9 @@ $('#experiment-create-form').addEventListener('submit', async event => {
 
 $('#run-readiness-button').addEventListener('click', async event => {
   const button = event.currentTarget;
-  button.disabled = true;
+  if (ui.checkingReadiness || ui.state?.system?.setupRequired !== false) return;
+  ui.checkingReadiness = true;
+  updateReadinessControls();
   button.textContent = 'Running live checks…';
   try {
     await mutate('/api/readiness/run', 'POST', {
@@ -1818,7 +1842,10 @@ $('#run-readiness-button').addEventListener('click', async event => {
     switchView('readiness');
   } catch (_error) { /* toast already shown */ }
   finally {
-    button.disabled = false;
+    ui.checkingReadiness = false;
+    $('#paid-image-probe').checked = false;
+    $('#paid-video-probe').checked = false;
+    updateReadinessControls();
     button.textContent = 'Run verified check';
   }
 });
@@ -1919,7 +1946,13 @@ $('#api-key-button').addEventListener('click', () => {
 
 $('#profile-form').addEventListener('input', event => { event.currentTarget.dataset.dirty = 'true'; });
 
-const initialView = location.hash.slice(1);
-if (['overview', 'references', 'visuals', 'operator', 'pipeline', 'calendar', 'analytics', 'engagement', 'readiness', 'settings'].includes(initialView)) switchView(initialView);
+function syncViewFromHash() {
+  const view = location.hash.slice(1) || 'overview';
+  if (view !== ui.currentView && $$('.nav-item').some(item => item.dataset.view === view)) {
+    switchView(view, false);
+  }
+}
+window.addEventListener('hashchange', syncViewFromHash);
+syncViewFromHash();
 refreshDashboard();
 setInterval(() => refreshDashboard(true), 8000);

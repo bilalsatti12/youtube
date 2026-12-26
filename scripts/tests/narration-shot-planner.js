@@ -6,6 +6,17 @@ const {AIVideoGenerator}=require('../../utils/ai-video-generator');
 
 async function narrationShotPlannerTests() {
   const checks=[],mark=name=>checks.push(name);
+  {
+    const segments=[{text:'Stop',start:0,end:1},{text:'Go',start:1,end:2}];
+    for(const text of ['Stop!Go','StopXGo']) {
+      assert.throws(()=>validateAlignment(text,segments,2),/exactly cover/);
+    }
+    const spaced=validateAlignment('Stop  \n Go',segments,2);
+    assert.equal(spaced.segments[1].sourceStart,8);
+    const adjacent=validateAlignment('Stop!Go',[{...segments[0],text:'Stop!'},segments[1]],2);
+    assert.equal(adjacent.segments[1].sourceStart,5);
+    mark('Alignment preserves every non-space character between timestamped segments.');
+  }
   const scene={id:'disposable_scene',label:'Aru inspects the joint',scriptText:'Aru enters the woodland. He inspects the joint and then drops the tool. He feels frustrated.',flowMetadata:{characterMasterId:'disposable_original_master',characterRef:'Approved original face, simple limbs and clay wrap',visualIdentity:'Original birch, clay and teal palette',setting:'Illustrative woodland work area',lighting:'Soft daylight from camera left',propsContinuity:'Same notched handle and stone point',evidenceTier:'dramatized_illustration'}};
   {
     const before=JSON.stringify(scene),plan=buildShotPlan([scene],{duration:12});

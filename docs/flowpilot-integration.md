@@ -6,6 +6,8 @@ The source-only build uses Chrome's default extension icon. Original PNG icons s
 
 ## Use the integration
 
+The optional extension targets only `http://127.0.0.1:3457`. For pairing, set `PORT=3457` in your local `.env`, restart Studio and open that address. The default dashboard port is 3456. Manual Google Flow works without the extension or a port change. Keep the server on loopback.
+
 1. Review the adapted extension source at `integrations/flowpilot-local/extension`. Load/reload that build through Chrome's permitted user interface; do not overwrite an unrelated installed extension folder. The original powerful `debugger` permission remains, with Trusted input off by default. The new Studio host permission is optional and requested only when pairing. The creator subsequently installed and paired this build; that handshake does not certify all installed extension behavior.
 2. In the existing Studio scene wizard, expand **FlowPilot Local** and get a five-minute pairing code. Enter it in FlowPilot's new Studio section and select **Pair local Studio**. Keep that panel open for its heartbeat/status updates. No Google account data is transferred. The optional Python/AI companion is not used.
 3. Approve and lock the Character Master first for proof story scenes. Review the saved scene direction/rights checkbox, optionally include the approved preceding scene and select **Prepare scene for FlowPilot**. Its immutable request contains the exact prompt, scene identity/revision, direction/evidence fields, 16:9/one-image requirement and only relevant approved reference bytes. Reference hashes and the paired connection are checked.

@@ -59,7 +59,7 @@
           <div class="section-intro"><div><p class="eyebrow" id="channel-editorial-label">MIND DECODE US · EDITORIAL INTELLIGENCE</p><h2 id="recommendation-heading">Three stories worth exploring.</h2><p>Original provisional candidates across human history, psychology and science. Review the evidence and story before production.</p></div><button class="button secondary" data-go="references">Research coverage →</button></div>
           <div id="home-recommendations" class="recommendation-grid" aria-live="polite"><p class="empty">Loading channel recommendations…</p></div>
         </section>
-        <div id="setup-banner" class="setup-banner hidden"><div><strong>Finish setup to activate your agents</strong><p>The operator console is ready, but generation and publishing stay disabled until credentials are configured.</p></div><code>npm run walkthrough</code></div>
+        <div id="setup-banner" class="setup-banner hidden"><div><strong>Finish setup to activate your agents</strong><p>You can explore the dashboard now. To enable connected services, configure credentials, set STUDIO_SETUP_MODE=false in .env and restart. Review your schedule before enabling automation.</p></div><code>npm run walkthrough</code></div>
         <div class="stats-grid">
           <article class="stat"><span>Needs review</span><strong id="stat-review">—</strong><small>waiting for a decision</small></article>
           <article class="stat"><span>Scheduled</span><strong id="stat-scheduled">—</strong><small>next 30 days</small></article>
@@ -268,10 +268,10 @@
             <div id="readiness-meta" class="meta-line">No readiness run recorded.</div>
           </div>
           <div class="readiness-actions">
-            <label class="toggle paid-probe"><input id="paid-image-probe" type="checkbox"><span></span> Include paid image probe</label>
-            <label class="toggle paid-probe"><input id="paid-video-probe" type="checkbox"><span></span> Include paid video probe</label>
-            <button id="run-readiness-button" class="button primary">Run verified check</button>
-            <small>Live provider probes can consume a small amount of quota or credits.</small>
+            <label class="toggle paid-probe"><input id="paid-image-probe" type="checkbox" disabled><span></span> Include paid image probe</label>
+            <label class="toggle paid-probe"><input id="paid-video-probe" type="checkbox" disabled><span></span> Include paid video probe</label>
+            <button id="run-readiness-button" class="button primary" disabled>Run verified check</button>
+            <small id="readiness-access">Checking whether live probes are available…</small>
           </div>
         </article>
         <div id="readiness-checks" class="readiness-grid"></div>

@@ -506,8 +506,10 @@ class AIVideoGenerator {
       const trim = exactFrames ? `trim=end_frame=${frames}` : `trim=duration=${Number(segment.duration).toFixed(2)}`;
       return `[${index}:v]${imageFilter},format=yuv420p,${trim},setpts=PTS-STARTPTS[v${index}]`;
     });
-    filters.push(`${segments.map((_, index) => `[v${index}]`).join('')}concat=n=${segments.length}:v=1:a=0[vout]`);
-    args.push('-filter_complex', filters.join(';'), '-map', '[vout]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', outputPath);
+    // Concat can lose the input frame rate on FFmpeg 7. Each input already
+    // supplies 30 fps, so give every frame exactly one tick after concatenation.
+    filters.push(`${segments.map((_, index) => `[v${index}]`).join('')}concat=n=${segments.length}:v=1:a=0,settb=1/30,setpts=N[vout]`);
+    args.push('-filter_complex', filters.join(';'), '-map', '[vout]', '-r', '30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', outputPath);
     await runFFmpeg(args);
     return outputPath;
   }

@@ -586,10 +586,10 @@ class SetupWalkthrough {
     }
 
     console.log(chalk.cyan.bold('\n🚀 Next steps:'));
-    console.log(chalk.white('  1. npm start'));
-    console.log(chalk.white('  2. Open http://localhost:3456 and press "Generate Content"'));
-    console.log(chalk.white('     (or wait — it generates automatically every day at 6 AM)'));
-    console.log(chalk.white('  3. Finished videos land in data/videos/ and upload as PRIVATE'));
+    console.log(chalk.white('  1. Run npm start and open the dashboard URL printed in the terminal.'));
+    console.log(chalk.white('  2. Setup Mode is the default. Saving keys alone does not enable generation or uploads.'));
+    console.log(chalk.white('  3. Review credentials, provider costs, channel and schedule before enabling connected operation.'));
+    console.log(chalk.white('     When ready, set STUDIO_SETUP_MODE=false in .env and restart. Check Production readiness.'));
     console.log(chalk.gray('\nChanged your mind about anything? Just run: npm run walkthrough'));
   }
 }

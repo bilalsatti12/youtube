@@ -118,6 +118,10 @@ async function manualShotRendererTests() {
     const output = await renderer.render({ productionId: 'DISPOSABLE_manual_shots', shots: actual, narration });
     assert.equal(calls.length, 3); assert.ok(calls.every(chunk => chunk.length <= 2)); assert.equal(calls.flat().length, actual.length);
     assert.equal(calls.flat().reduce((sum, row) => sum + row.frameCount, 0), Math.ceil(narration.duration * 30));
+    const { stdout } = await runFFmpeg(['-v', 'error', '-i', output.path, '-map', '0:v:0',
+      '-an', '-vsync', '0', '-progress', 'pipe:1', '-f', 'null', '-']);
+    const frames = [...stdout.matchAll(/^frame=(\d+)/gm)].at(-1);
+    assert.equal(Number(frames?.[1]), Math.ceil(narration.duration * 30), 'Decoded frame count must match the planned timeline');
     assert.equal(output.shotCount, 5); assert.equal(output.technicalQC.decode, true); assert.equal(output.technicalQC.audioPresent, true);
     assert.equal(output.technicalQC.width, 1920); assert.equal(output.technicalQC.height, 1080); assert.equal(output.technicalQC.fps, 30);
     assert.equal(output.technicalQC.manualReview, null); assert.equal(output.technicalQC.technicalOnly, true); assert.equal(output.technicalQC.clippingRisk, false);
