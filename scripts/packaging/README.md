@@ -13,6 +13,11 @@ storyboard-plan export.json > plan.json
 
 Input is UTF-8 plain text for captions or a version 2 [storyboard export](https://youtube-automation-agent-lime.vercel.app/#demo) for planning. Caption pacing is estimated from words separated by spaces. Review against audio before use.
 
+```js
+const { tsvPlan } = require('youtube-automation-agent-offline');
+const tsv = tsvPlan(storyboardJson);
+```
+
 For a browser preview, put the VTT beside your own local MP4 and reference it with a subtitles track in a video element. Serve both from the same local HTTP origin. Use the correct language for your narration.
 
 ```html

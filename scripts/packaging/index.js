@@ -2,4 +2,4 @@
 const importPlan = require('./scripts/import-storyboard');
 const { draft } = require('./scripts/subtitle-drafts');
 
-module.exports = { importPlan, textPlan: importPlan.textPlan, draft };
+module.exports = { importPlan, textPlan: importPlan.textPlan, tsvPlan: importPlan.tsvPlan, draft };
