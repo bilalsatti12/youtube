@@ -71,3 +71,22 @@ npm run demo:render
 Open the printed path under `temp/sunrise-*/sunrise.mp4`. The sun should rise over the mountains in three shots. The file is silent, 1920 × 1080, 30 fps and three seconds long. Each run uses a fresh directory. Delete that generated directory when finished.
 
 The [source](render-storyboard.js) checks the duration and decodes the entire MP4. To experiment, change the three sky colours and run it again. Missing provider warnings do not affect this local example. If it fails, run `npm run doctor` and include the failing check, Node version and operating system in your issue. Never include credentials.
+
+## Storyboard `durationSec` vs. TSV narration timing
+
+In `examples/storyboard.json`, the three scenes list `durationSec` values of `3`, `3.5`, and `3` seconds (`9.5` seconds total). Running `node scripts/import-storyboard.js examples/storyboard.json --tsv` outputs `0 → 2.4`, `2.4 → 5.2`, and `5.2 → 7.6` seconds (`7.6` seconds total).
+
+- **Storyboard `durationSec` (`9.5s`):** The visual scene duration used by the storyboard preview.
+- **TSV planner (`7.6s`):** A word-count-based narration estimate derived from `spoken_text` at the default speaking pace.
+- Neither value measures actual recorded audio; replace them with real audio durations once voiceover is recorded.
+
+## Narration pace and subtitle timing
+
+Running `node scripts/subtitle-drafts.js examples/train.txt` at two different paces produces the same text with scaled timestamps:
+
+| Pace (words/min) | Final cue end timestamp |
+| --- | --- |
+| `90` | `00:00:10,000` |
+| `150` | `00:00:06,000` |
+
+The words do not change; only the estimated duration per word changes. These timestamps are text-only estimates and do not account for natural pauses, so always review subtitle timing against the recorded audio.
