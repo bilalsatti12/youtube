@@ -66,8 +66,9 @@ class AudienceEngagementService {
   }
 
   isSyncDue(insight, publishedAt, now = new Date()) {
-    if (!insight?.lastSyncedAt) return true;
     const published = publishedAt ? new Date(publishedAt) : null;
+    if (published && !Number.isNaN(published.getTime()) && published.getTime() > now.getTime()) return false;
+    if (!insight?.lastSyncedAt) return true;
     if (!published || Number.isNaN(published.getTime())) return false;
     const ageHours = (now - published) / 3600000;
     if (ageHours > 24 * 30) return false;
@@ -168,11 +169,16 @@ class AudienceEngagementService {
   }
 
   parseAIJsonResponse(response) {
-    const cleaned = String(response || '').replace(/```json\s*/gi, '').replace(/```/g, '').trim();
+    const raw = String(response || '').trim();
     try {
-      return JSON.parse(cleaned);
+      return JSON.parse(raw);
+    } catch (_direct) {}
+    const fenced = raw.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+    const candidate = fenced ? fenced[1].trim() : raw;
+    try {
+      return JSON.parse(candidate);
     } catch (_error) {
-      const match = cleaned.match(/\[[\s\S]*\]|\{[\s\S]*\}/);
+      const match = candidate.match(/\[[\s\S]*\]|\{[\s\S]*\}/);
       if (!match) return null;
       try {
         return JSON.parse(match[0]);
