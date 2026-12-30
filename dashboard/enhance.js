@@ -163,7 +163,7 @@
     listEl.innerHTML = filtered.map((c, i) => {
       const head = c.group !== lastGroup ? `<p class="cmdk-group">${c.group}</p>` : '';
       lastGroup = c.group;
-      return `${head}<div class="cmdk-row ${i === selected ? 'selected' : ''}" role="option" aria-selected="${i === selected}" data-cmd="${i}">
+      return `${head}<div class="cmdk-row ${i === selected ? 'selected' : ''}" role="option" tabindex="-1" aria-selected="${i === selected}" data-cmd="${i}">
         <span class="cmdk-icon">${icon(c.icon)}</span>
         <span class="cmdk-label">${c.label}</span>
         <span class="cmdk-hint">${c.hint}</span>
@@ -172,7 +172,12 @@
     listEl.querySelector('.cmdk-row.selected')?.scrollIntoView({ block: 'nearest' });
   }
 
+  let lastTrigger = null;
+  function paletteFocusables() {
+    return [inputEl, ...listEl.querySelectorAll('[data-cmd]')].filter(Boolean);
+  }
   function openPalette() {
+    lastTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     palette.classList.remove('hidden');
     document.body.classList.add('cmdk-open');
     inputEl.value = '';
@@ -180,19 +185,21 @@
     renderList();
     requestAnimationFrame(() => inputEl.focus());
   }
-  function closePalette() {
+  function closePalette(restoreFocus = true) {
     palette.classList.add('hidden');
     document.body.classList.remove('cmdk-open');
+    if (restoreFocus && lastTrigger && lastTrigger.isConnected) lastTrigger.focus();
+    lastTrigger = null;
   }
   function runCommand(index) {
     const cmd = filtered[index];
     if (!cmd) return;
-    closePalette();
+    closePalette(false);
     setTimeout(() => cmd.run(), 60);
   }
 
   palette.addEventListener('click', event => {
-    if (event.target === palette) return closePalette();
+    if (event.target === palette) return closePalette(true);
     const row = event.target.closest('[data-cmd]');
     if (row) runCommand(Number(row.dataset.cmd));
   });
@@ -201,10 +208,22 @@
   document.addEventListener('keydown', event => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
-      return palette.classList.contains('hidden') ? openPalette() : closePalette();
+      return palette.classList.contains('hidden') ? openPalette() : closePalette(true);
     }
     if (!palette.classList.contains('hidden')) {
-      if (event.key === 'Escape') { event.preventDefault(); return closePalette(); }
+      if (event.key === 'Escape') { event.preventDefault(); return closePalette(true); }
+      if (event.key === 'Tab') {
+        const items = paletteFocusables();
+        if (items.length) {
+          event.preventDefault();
+          const idx = items.indexOf(document.activeElement);
+          const next = event.shiftKey
+            ? (idx <= 0 ? items.length - 1 : idx - 1)
+            : (idx === items.length - 1 ? 0 : idx + 1);
+          items[next].focus();
+        }
+        return;
+      }
       if (event.key === 'ArrowDown') { event.preventDefault(); selected = Math.min(filtered.length - 1, selected + 1); return renderList(); }
       if (event.key === 'ArrowUp') { event.preventDefault(); selected = Math.max(0, selected - 1); return renderList(); }
       if (event.key === 'Enter') { event.preventDefault(); return runCommand(selected); }
