@@ -89,6 +89,48 @@ test('Subtitle CLI keeps warnings out of both caption formats', () => {
   assert.doesNotMatch(srt + vtt, /Draft only/);
 });
 
+test('Subtitle CLI reads stdin only for an explicit dash argument', () => {
+  const cwd = path.resolve(__dirname, '../..');
+  const scriptPath = 'scripts/subtitle-drafts.js';
+  const sampleBuf = fs.readFileSync(path.join(cwd, 'examples/train.txt'));
+
+  const fileSrt = run('subtitle-drafts.js', 'examples/train.txt');
+  const fileVtt = run('subtitle-drafts.js', 'examples/train.txt', '--vtt');
+
+  const pipeSrt = spawnSync(process.execPath, [scriptPath, '-'], { cwd, input: sampleBuf, encoding: 'utf8' });
+  assert.equal(pipeSrt.status, 0);
+  assert.equal(pipeSrt.stdout, fileSrt);
+  assert.match(pipeSrt.stderr, /Draft only/);
+
+  const pipeVtt = spawnSync(process.execPath, [scriptPath, '-', '--vtt'], { cwd, input: sampleBuf, encoding: 'utf8' });
+  assert.equal(pipeVtt.status, 0);
+  assert.equal(pipeVtt.stdout, fileVtt);
+
+  // Oversized stdin (> 128 KiB) stops reading and exits 1
+  const oversized = Buffer.alloc(131073, 'a');
+  const overRes = spawnSync(process.execPath, [scriptPath, '-'], { cwd, input: oversized, encoding: 'utf8' });
+  assert.equal(overRes.status, 1);
+  assert.equal(overRes.stdout, '');
+  assert.match(overRes.stderr, /128 KiB/);
+
+  // Invalid UTF-8 bytes
+  const invalidUtf8 = Buffer.from([0x68, 0x65, 0xff, 0x6c]);
+  const badRes = spawnSync(process.execPath, [scriptPath, '-'], { cwd, input: invalidUtf8, encoding: 'utf8' });
+  assert.equal(badRes.status, 1);
+  assert.equal(badRes.stdout, '');
+
+  // Empty stdin
+  const emptyRes = spawnSync(process.execPath, [scriptPath, '-'], { cwd, input: '   \n', encoding: 'utf8' });
+  assert.equal(emptyRes.status, 1);
+  assert.equal(emptyRes.stdout, '');
+  assert.match(emptyRes.stderr, /nonempty plain text/);
+
+  // Missing arguments must not wait for input
+  const noArgRes = spawnSync(process.execPath, [scriptPath], { cwd, input: sampleBuf, encoding: 'utf8' });
+  assert.equal(noArgRes.status, 1);
+  assert.match(noArgRes.stderr, /Usage:/);
+});
+
 test('Both offline commands print --help and -h without a sample file', () => {
   const cases = [
     ['subtitle-drafts.js', /words-per-minute/, /--vtt/, /examples\/train\.txt/],
