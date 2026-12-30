@@ -65,7 +65,7 @@ async function doctor() {
       const health = await response.json();
       const expected = health.setupRequired ? 'setup_required' : 'healthy';
       if (typeof health.setupRequired !== 'boolean' || health.status !== expected ||
-        (!health.setupRequired && !health.initialized)) throw Error();
+        (!health.setupRequired && health.initialized !== true)) throw Error();
       return expected;
     }, 'Check the running server and PORT. Setup Mode is a valid offline state.');
   }
