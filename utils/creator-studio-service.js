@@ -173,7 +173,7 @@ function parseSubtitles(rawText, { strict = false } = {}) {
   const cues = [];
   for (const block of blocks) {
     const lines = block.split('\n').map(l => l.trimEnd());
-    if (!lines.length || /^(?:NOTE(?:[ \t]|$)|STYLE$|REGION$)/i.test(lines[0])) continue;
+    if (!lines.length || (isVtt && /^(?:NOTE(?:[ \t]|$)|STYLE$|REGION$)/.test(lines[0]))) continue;
     let timeIdx = 0;
     if (!lines[0].includes('-->') && lines[1]?.includes('-->')) timeIdx = 1;
     const match = (lines[timeIdx] || '').match(/^([0-9:,.]+)\s*-->\s*([0-9:,.]+)/);
