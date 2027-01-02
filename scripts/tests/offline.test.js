@@ -37,6 +37,74 @@ test('GitHub stars fill UTC days across month boundaries', () => {
 
 test('Subtitle timing and multilingual text', require('./subtitle-drafts'));
 
+function webVttIdentifierFixture() {
+  const identifiers = ['note', '2', 'style', 'region', 'Note 2', 'NOTEBOOK', 'STYLE-1', 'REGION 1'];
+  const expected = [
+    [0, 2, 'First'], [2, 3, 'Second'], [3, 4, 'Third'], [4, 5, 'Fourth'],
+    [5, 6, 'Fifth'], [6, 7, 'Sixth'], [7, 8, 'Seventh'], [8, 9, 'Eighth']
+  ];
+  const blocks = expected.map(([start, end, text], i) =>
+    `${identifiers[i]}\n00:00:0${start}.000 --> 00:00:0${end}.000\n${text}`
+  );
+  const rawText = [
+    'WEBVTT', 'NOTE comment text', 'NOTE\nAnother comment', 'NOTE\tA third comment',
+    'STYLE \t\n::cue { color: lime; }', 'REGION\nid:r\nwidth:40%', ...blocks
+  ].join('\n\n');
+  return { rawText, expected };
+}
+
+test('WebVTT cue identifiers are not case-insensitive metadata (#498)', () => {
+  const { parseSubtitles } = require('../../utils/creator-studio-service');
+  const { rawText, expected } = webVttIdentifierFixture();
+  for (const strict of [false, true]) {
+    const cues = parseSubtitles(rawText, { strict });
+    assert.deepEqual(cues.map(({ start, end, text }) => [start, end, text]), expected);
+  }
+  assert.deepEqual(parseSubtitles('WEBVTT\n\nNOTE comment\n\nSTYLE\n::cue { color: lime; }\n\nREGION\nid:r', { strict: true }), []);
+  const malformed = 'WEBVTT\n\nnote\nmissing timing\n\n2\n00:00:02.000 --> 00:00:03.000\nSecond';
+  assert.deepEqual(parseSubtitles(malformed).map(c => c.text), ['Second']);
+  assert.throws(() => parseSubtitles(malformed, { strict: true }), { status: 400, message: /Invalid subtitle block/ });
+});
+
+test('WebVTT save import retains complete captions (#498)', async t => {
+  const { CreatorStudioService } = require('../../utils/creator-studio-service');
+  const { rawText, expected } = webVttIdentifierFixture();
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'subtitle-import-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  let stored;
+  let writes = 0;
+  const db = {
+    ensureCreatorStudioTables: async () => {},
+    getRow: async () => null,
+    executeQuery: async (sql, params) => {
+      assert.match(sql, /^INSERT INTO creator_subtitle_docs/);
+      writes++;
+      stored = JSON.parse(params[4]);
+      return { changes: 1 };
+    }
+  };
+  const service = new CreatorStudioService(db, { dataDir });
+  const result = await service.saveSubtitles('fixture-498', { rawText });
+  assert.deepEqual(result.cues.map(({ start, end, text }) => [start, end, text]), expected);
+  assert.deepEqual(stored, result.cues);
+  assert.equal(result.revision, 1);
+  const malformed = 'WEBVTT\n\nnote\nmissing timing\n\n2\n00:00:02.000 --> 00:00:03.000\nSecond';
+  await assert.rejects(() => service.saveSubtitles('fixture-498', { rawText: malformed }), { status: 400, message: /Invalid subtitle block/ });
+  assert.equal(writes, 1);
+  assert.deepEqual(stored, result.cues);
+});
+
+test('SRT numbered cues and permissive identifiers retain text (#498)', () => {
+  const { parseSubtitles } = require('../../utils/creator-studio-service');
+  const numbered = '1\n00:00:00,000 --> 00:00:01,000\nNOTE\nstyle\nregion';
+  assert.deepEqual(parseSubtitles(numbered, { strict: true }).map(c => c.text), ['NOTE\nstyle\nregion']);
+  // The importer also accepts nonnumeric identifiers; WebVTT directives are not SRT directives.
+  for (const identifier of ['NOTE', 'STYLE', 'REGION']) {
+    const permissive = `${identifier}\n00:00:00,000 --> 00:00:01,000\nFirst`;
+    assert.deepEqual(parseSubtitles(permissive, { strict: true }).map(c => c.text), ['First']);
+  }
+});
+
 function run(script, ...args) {
   return execFileSync(process.execPath, ['scripts/' + script, ...args], {
     cwd: path.resolve(__dirname, '../..'),
