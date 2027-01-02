@@ -6,6 +6,7 @@
 - Check UTF-8 uploads and subtitle imports, retain older approvals and warn when exported files have changed size.
 - Keep `<`, `>`, `&` and `-->` in captions when WebVTT is played. Read them back, and drop WebVTT formatting tags, when a `.vtt` file is imported.
 - Keep a comment's spam, scam or toxic mark when the AI returns malformed flags for it.
+- Reject impossible publish dates such as February 31 instead of scheduling the video in the next month.
 - Restore multilingual editing preferences, retain revision notes, navigate long scripts and improve keyboard access to Creator Tools.
 - Add a searchable offline handbook, local launchers and a loopback-only Compose port mapping. Refresh application screenshots and project identity.
 - Add tests for migrations, job races, offline documentation and dashboard layouts across eleven viewport widths.

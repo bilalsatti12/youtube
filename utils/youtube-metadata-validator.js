@@ -119,6 +119,7 @@ module.exports = {
   publicYouTubeCount,
   parsePublicYouTubeVideo,
   parseYouTubeFeed,
+  validPublishDate,
   MAX_TITLE_LENGTH,
   MAX_DESCRIPTION_LENGTH,
   MAX_TAGS_LENGTH,

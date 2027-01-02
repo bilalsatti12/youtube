@@ -30,6 +30,7 @@ const { AITextService } = require('./utils/ai-text-service');
 const { DiscoverabilityService } = require('./utils/discoverability-service');
 const { ChannelIntelligenceService } = require('./utils/channel-intelligence-service');
 const { validateEditorialMetadata } = require('./utils/channel-editorial-context');
+const { validPublishDate } = require('./utils/youtube-metadata-validator');
 const { version } = require('./package.json');
 const chalk = require('chalk');
 
@@ -1732,9 +1733,9 @@ class YouTubeAutomationAgent {
       output.tags = tags.map(tag => String(tag).trim()).filter(Boolean).slice(0, 30);
     }
     if (input.publishTime !== undefined) {
-      const date = new Date(input.publishTime);
-      if (Number.isNaN(date.getTime())) throw new Error('Publish time must be a valid date');
-      output.publishTime = date.toISOString();
+      const date = validPublishDate(input.publishTime);
+      if (!date) throw new Error('Publish time must be a valid date');
+      output.publishTime = new Date(date).toISOString();
     }
     if (input.privacyStatus !== undefined) {
       if (!['private', 'unlisted', 'public'].includes(input.privacyStatus)) throw new Error('Invalid privacy status');

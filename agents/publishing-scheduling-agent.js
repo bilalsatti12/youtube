@@ -3,7 +3,16 @@ const fs = require('fs').promises;
 const fsSync = require('fs');
 const path = require('path');
 const { Logger } = require('../utils/logger');
-const { assertValidYouTubeMetadata } = require('../utils/youtube-metadata-validator');
+const { assertValidYouTubeMetadata, validPublishDate } = require('../utils/youtube-metadata-validator');
+
+function futurePublishTime(value) {
+  // new Date() moves an impossible day such as February 31 into the next month.
+  const date = validPublishDate(value);
+  if (!date) throw Object.assign(new Error('Choose a valid publish date and time'), { status: 400 });
+  const when = new Date(date);
+  if (when.getTime() <= Date.now()) throw Object.assign(new Error('Choose a future publish time'), { status: 400 });
+  return when.toISOString();
+}
 
 class PublishingSchedulingAgent {
   constructor(db, credentials) {
@@ -673,11 +682,7 @@ class PublishingSchedulingAgent {
     }
     
     if (entry.status !== 'paused') throw Object.assign(new Error('Only paused entries may resume'), { status: 409 });
-    const when = new Date(newPublishTime ?? entry.publishTime);
-    if (!Number.isFinite(when.getTime()) || when.getTime() <= Date.now()) {
-      throw Object.assign(new Error('Choose a future publish time'), { status: 400 });
-    }
-    const next = { ...entry, status: 'scheduled', publishTime: when.toISOString() };
+    const next = { ...entry, status: 'scheduled', publishTime: futurePublishTime(newPublishTime ?? entry.publishTime) };
     await this.db.updateScheduleEntry(next);
     Object.assign(entry, next);
     
@@ -686,12 +691,7 @@ class PublishingSchedulingAgent {
   }
 
   async rescheduleContent(contentId, newPublishTime) {
-    const publishTime = new Date(newPublishTime);
-    if (!Number.isFinite(publishTime.getTime()) || publishTime.getTime() <= Date.now()) {
-      const error = new Error('Choose a future publish time');
-      error.status = 400;
-      throw error;
-    }
+    const publishTime = futurePublishTime(newPublishTime);
     const entry = this.publishQueue.find(item => item.productionId === contentId || item.id === contentId) ||
       await this.db.getLatestScheduleEntry?.(contentId);
     if (!entry) {
@@ -704,7 +704,7 @@ class PublishingSchedulingAgent {
       error.status = 409;
       throw error;
     }
-    const next = { ...entry, publishTime: publishTime.toISOString(), status: 'scheduled', error: null };
+    const next = { ...entry, publishTime, status: 'scheduled', error: null };
     await this.db.updateScheduleEntry(next);
     Object.assign(entry, next);
     if (!this.publishQueue.some(item => item.id === entry.id)) this.publishQueue.push(entry);

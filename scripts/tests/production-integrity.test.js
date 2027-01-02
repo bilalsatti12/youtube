@@ -5,6 +5,7 @@ const { Database } = require('../../database/db');
 const { DailyAutomation } = require('../../schedules/daily-automation');
 const { AnalyticsOptimizationAgent } = require('../../agents/analytics-optimization-agent');
 const { PublishingSchedulingAgent } = require('../../agents/publishing-scheduling-agent');
+const { YouTubeAutomationAgent } = require('../../index');
 
 const when = hours => new Date(Date.now() + hours * 3600000).toISOString();
 async function database(t) {
@@ -32,6 +33,42 @@ test('#365–368 #370 #373 blocked or paused work does not count and failed chan
   publishing.publishQueue = Array.from({length:7},(_,i)=>({status:'scheduled',publishTime:when(12+24*i)}));
   const scheduler = new DailyAutomation({publishing},{getSetting:async key=>key==='content_buffer_days'?'7':null});
   assert.equal(await scheduler.shouldGenerateContentToday(),false);
+});
+
+test('#518 impossible calendar days leave the saved and live schedule unchanged', async t => {
+  const db = await database(t);
+  await db.executeQuery('PRAGMA foreign_keys = OFF');
+  const original = when(48);
+  await db.saveScheduleEntry({productionId:'x',status:'scheduled',title:'test',metadata:{},priority:1,publishTime:original});
+  const agent = new PublishingSchedulingAgent(db);
+  await agent.loadPublishQueue();
+  const validate = publishTime => YouTubeAutomationAgent.prototype.validateEditorData({publishTime}).publishTime;
+  const setStatus = async status => {
+    agent.publishQueue[0].status = status;
+    await db.updateScheduleEntry(agent.publishQueue[0]);
+  };
+  for (const [status,method] of [['scheduled','rescheduleContent'],['paused','resumeScheduledContent']]) {
+    await setStatus(status);
+    const live = {...agent.publishQueue[0]};
+    for (const value of ['2092-02-30T12:00:00Z','2092-02-31T12:00:00Z','2093-02-29T12:00:00Z','2092-04-31T12:00:00+05:00','2092-04-31T12:00','2092-02-31','Feb 31, 2092','invalid']) {
+      await assert.rejects(agent[method]('x',value),{status:400,message:'Choose a valid publish date and time'},value);
+      assert.throws(() => validate(value),/Publish time must be a valid date/,value);
+    }
+    await assert.rejects(agent[method]('x','2020-02-29T12:00:00Z'),{status:400,message:'Choose a future publish time'});
+    assert.deepEqual(agent.publishQueue,[live]);
+    assert.equal((await db.getLatestScheduleEntry('x')).publishTime,original);
+    for (const [value,stored] of [
+      ['2092-02-29T12:00:00Z','2092-02-29T12:00:00.000Z'],
+      // The day is valid where it was written, although it is the next month in UTC.
+      ['2092-04-30T23:30:00-05:00','2092-05-01T04:30:00.000Z']
+    ]) {
+      await setStatus(status);
+      assert.equal((await agent[method]('x',value)).publishTime,stored);
+      assert.equal((await db.getLatestScheduleEntry('x')).publishTime,stored);
+      assert.equal(validate(value),stored);
+    }
+    agent.publishQueue[0].publishTime = original;
+  }
 });
 
 test('#369 #371 #372 #380 published history and future-only queue survive reload and concurrent inserts', async t => {
